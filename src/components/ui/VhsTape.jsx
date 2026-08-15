@@ -1,84 +1,158 @@
-import React from 'react';
-import { motion } from 'framer-motion';
+import React, { useMemo } from 'react';
+import { Heart } from 'lucide-react';
 
-export default function VhsTape({ movie, onSelect }) {
+/**
+ * Genre-coded label stock. Real rental stores colour-coded spines so a clerk could
+ * spot a misfiled tape from across the room — same idea here.
+ */
+const GENRE_COLORS = {
+  ACTION: { ink: '#ff6a00', label: '#f4ead6' },
+  HORROR: { ink: '#c1121f', label: '#e8e0d4' },
+  'SCI-FI': { ink: '#00a6ed', label: '#e4ecf2' },
+  COMEDY: { ink: '#ffb703', label: '#f6f0dc' },
+  DRAMA: { ink: '#8f5cf0', label: '#ece6f4' },
+  THRILLER: { ink: '#00b894', label: '#e2efea' },
+  FANTASY: { ink: '#e84f9c', label: '#f4e6ee' },
+  CRIME: { ink: '#8d99ae', label: '#e6e8ec' },
+  ADVENTURE: { ink: '#f0803c', label: '#f4ebe0' },
+  ANIMATION: { ink: '#4cc9f0', label: '#e6f1f6' },
+  ROMANCE: { ink: '#ff5d8f', label: '#f6e8ec' },
+  MYSTERY: { ink: '#6c757d', label: '#e8e8ea' },
+  WESTERN: { ink: '#bc6c25', label: '#f0e6d6' },
+  WAR: { ink: '#606c38', label: '#e8ead9' },
+  FAMILY: { ink: '#52b788', label: '#e6f0e9' },
+  HISTORY: { ink: '#a68a64', label: '#f0e9dc' },
+  DEFAULT: { ink: '#9aa0a6', label: '#eceae4' },
+};
+
+const styleFor = (movie) => {
+  const genre = movie.genre_names?.find(name => GENRE_COLORS[name]);
+  return GENRE_COLORS[genre] || GENRE_COLORS.DEFAULT;
+};
+
+/** Stable per-tape wear so a tape doesn't jitter on every re-render. */
+function useWear(id) {
+  return useMemo(() => {
+    const seed = (id || 0) % 100;
+    return {
+      tilt: ((seed % 7) - 3) * 0.4,          // degrees of lean on the shelf
+      scuff: 0.05 + (seed % 5) * 0.03,        // how beaten-up the case looks
+      catalog: 10000 + ((id * 37) % 89999),
+      sticker: seed % 5 === 0,                // one in five has a REWIND sticker
+    };
+  }, [id]);
+}
+
+/**
+ * The spine — what you actually see on a shelf. Previously this was the front cover
+ * rotated 85° in 3D, which just read as a squashed poster; now it's a printed spine
+ * label: studio band, vertical title, catalogue number and barcode.
+ */
+export default function VhsTape({ movie, onSelect, onHover, onHoverEnd }) {
+  const colors = styleFor(movie);
+  const wear = useWear(movie.id);
+  const year = movie.release_year || '19XX';
+
+  // The pulled-out preview is rendered once, in a fixed layer above the store, so it
+  // never gets clipped by the shelf's horizontal scroll.
+  const handleEnter = (e) => onHover?.(movie, e.currentTarget.getBoundingClientRect());
+
   return (
-    <div className="relative w-64 h-96 perspective-1000 group">
-      
-      {/* 
-        The Cardboard Slipcase (Stays still)
-        Tilts slightly on hover.
-      */}
-      <motion.div
-        className="absolute inset-0 w-full h-full preserve-3d cursor-pointer z-10"
-        whileHover={{ rotateX: 5, rotateY: 5, rotateZ: -1 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-        onClick={() => onSelect && onSelect(movie)}
+    <div className="tape-slot" style={{ '--tape-tilt': `${wear.tilt}deg` }}>
+      <button
+        type="button"
+        className="tape-spine"
+        style={{ '--tape-ink': colors.ink, '--tape-label': colors.label, '--tape-scuff': wear.scuff }}
+        onClick={() => onSelect?.(movie)}
+        onMouseEnter={handleEnter}
+        onFocus={handleEnter}
+        onMouseLeave={() => onHoverEnd?.(movie)}
+        onBlur={() => onHoverEnd?.(movie)}
+        aria-label={`${movie.title} (${year}) — open details`}
       >
-        {/* Front Cover (Box Art) */}
-        <div className="absolute inset-0 backface-hidden bg-[#F4F1EA] rounded-sm shadow-2xl overflow-hidden edge-wear">
-          {/* Base Image */}
-          <img 
-            src={movie.poster_path || "https://images.unsplash.com/photo-1626814026160-2237a95fc5a0?q=80&w=1000&auto=format&fit=crop"} 
-            alt={movie.title}
-            className="absolute inset-0 w-full h-full object-cover mix-blend-multiply opacity-90"
-          />
-          
-          {/* Cardboard Texture & Satin Finish Overlays */}
-          <div className="absolute inset-0 texture-cardboard pointer-events-none"></div>
-          <div className="absolute inset-0 texture-satin pointer-events-none"></div>
+        {/* Black plastic case with its moulded sheen */}
+        <span className="tape-shell" aria-hidden="true" />
+        <span className="tape-sheen" aria-hidden="true" />
 
-          {/* Title Text (Ink Bleed) */}
-          <div className="absolute bottom-12 left-0 right-0 text-center px-4">
-            <h3 className="ink-bleed text-[2.5rem] leading-none text-[#F4F1EA] mix-blend-exclusion uppercase tracking-tighter drop-shadow-md">
-              {movie.title}
-            </h3>
-          </div>
+        {/* Printed paper label */}
+        <span className="tape-label">
+          <span className="tape-studio">C.V.H.V</span>
 
-          {/* Stickers */}
-          {/* Be Kind Rewind */}
-          <div className="absolute top-4 right-4 bg-[#FFEA00] text-[#1A1A1A] text-[0.6rem] font-black px-2 py-2 rounded-full transform rotate-12 shadow-sm border border-black/10 w-12 h-12 flex items-center justify-center text-center leading-tight">
-            BE KIND<br/>REWIND
-          </div>
-          
-          {/* Price Tag */}
-          <div className="absolute bottom-4 left-4 bg-[#FF5722] text-[#F4F1EA] text-[0.65rem] font-bold px-2 py-1 transform -rotate-6 shadow-sm font-sans tracking-tight">
-            $1.99<br/>2-DAY
-          </div>
+          <span className="tape-title-well">
+            <span className="tape-title">{movie.title}</span>
+          </span>
 
-          {/* Barcode Property Sticker */}
-          <div className="absolute bottom-2 right-2 bg-white/90 text-black text-[0.5rem] p-1 shadow-sm font-sans flex flex-col items-center border border-black/20 transform rotate-2">
-            <span className="mb-0.5 opacity-70">PROP. OF CINEVAULT</span>
-            <div className="w-full h-4 bg-black/80 flex justify-between space-x-[1px]">
-              {/* Fake barcode lines */}
-              {[...Array(12)].map((_, i) => (
-                <div key={i} className="h-full bg-white" style={{ width: `${Math.random() * 2 + 1}px` }}></div>
-              ))}
-            </div>
-          </div>
+          <span className="tape-meta">
+            <span className="tape-year">{year}</span>
+            <span className="tape-rating">{movie.rating}</span>
+          </span>
+
+          <span className="tape-barcode" aria-hidden="true">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <i key={i} style={{ width: `${((movie.id + i * 7) % 3) + 1}px` }} />
+            ))}
+          </span>
+          <span className="tape-catalog">{wear.catalog}</span>
+        </span>
+
+        {wear.sticker && <span className="tape-rewind-sticker" aria-hidden="true">BE KIND<br />REWIND</span>}
+        <span className="tape-edge-wear" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The front of the cardboard slipcase. `variant="row"` is the compact landscape version
+ * used for the hover preview, so it always fits on screen next to the shelf.
+ */
+export function VhsCase({ movie, onSelect, onToggleWishlist, isSaved = false, variant = 'cover' }) {
+  const colors = styleFor(movie);
+  const year = movie.release_year || '19XX';
+
+  return (
+    <div className={`tape-case tape-case-${variant}`} style={{ '--tape-ink': colors.ink }}>
+      <div className="tape-case-art" onClick={() => onSelect?.(movie)} role="button" tabIndex={-1}>
+        {movie.poster_path ? (
+          <img src={movie.poster_path} alt={movie.title} loading="lazy" />
+        ) : (
+          <div className="tape-case-noart">{movie.title}</div>
+        )}
+        <div className="tape-case-grain" />
+        <div className="tape-case-satin" />
+        <div className="tape-case-price">$1.99<br /><span>2-DAY</span></div>
+      </div>
+
+      <div className="tape-case-info">
+        <div className="tape-case-title" title={movie.title}>{movie.title}</div>
+        <div className="tape-case-line">
+          <span>{year}</span>
+          <span className="tape-case-star">★ {movie.vote_average?.toFixed(1) || '—'}</span>
+          <span className="tape-case-cert">{movie.rating}</span>
         </div>
+        <div className="tape-case-genres">{movie.genre_names?.slice(0, 2).join(' · ') || 'UNFILED'}</div>
 
-        {/* The Spine (Left side) */}
-        <div className="absolute top-0 left-0 w-12 h-full bg-[#1A1A1A] origin-left transform -rotate-y-90 edge-wear flex flex-col items-center justify-between py-6 shadow-[inset_-2px_0_5px_rgba(0,0,0,0.5)]">
-          {/* Texture on Spine */}
-          <div className="absolute inset-0 texture-cardboard pointer-events-none"></div>
-          
-          {/* Fake Studio Logo */}
-          <div className="text-[#F4F1EA] text-[0.5rem] font-black tracking-widest uppercase border-b-2 border-t-2 border-[#F4F1EA] py-1">
-            C.V.H.V
-          </div>
+        {variant === 'row' && movie.overview && (
+          <p className="tape-case-blurb">{movie.overview}</p>
+        )}
 
-          {/* Spine Title */}
-          <h3 className="text-[#F4F1EA] font-sans font-bold text-lg whitespace-nowrap transform -rotate-90 tracking-widest w-[200px] text-center ink-bleed opacity-90 drop-shadow-[0_0_2px_rgba(255,255,255,0.3)]">
-            {movie.title}
-          </h3>
-
-          {/* Catalog Number */}
-          <div className="text-[#F4F1EA] text-[0.5rem] font-sans opacity-70">
-            VHS<br/>90210
-          </div>
+        <div className="tape-case-actions">
+          <button type="button" className="tape-case-btn" onClick={() => onSelect?.(movie)}>
+            DETAILS
+          </button>
+          {onToggleWishlist && (
+            <button
+              type="button"
+              className={`tape-case-heart ${isSaved ? 'is-saved' : ''}`}
+              onClick={(e) => { e.stopPropagation(); onToggleWishlist(movie); }}
+              aria-label={isSaved ? `Remove ${movie.title} from wishlist` : `Save ${movie.title} to wishlist`}
+              title={isSaved ? 'On your wishlist' : 'Save to wishlist'}
+            >
+              <Heart size={16} fill={isSaved ? 'currentColor' : 'none'} />
+            </button>
+          )}
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 }

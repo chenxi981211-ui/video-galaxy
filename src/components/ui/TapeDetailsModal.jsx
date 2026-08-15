@@ -16,9 +16,16 @@ export default function TapeDetailsModal({ movie, onClose, onSelect }) {
   useEffect(() => {
     if (movie) {
       setDetails(null);
-      fetchMovieDetails(movie.id).then(data => setDetails(data));
+      fetchMovieDetails(movie.id).then(data => setDetails(data)).catch(() => setDetails(null));
     }
   }, [movie]);
+
+  useEffect(() => {
+    if (!movie) return;
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [movie, onClose]);
 
   const handleToggleWishlist = (e) => {
     e.stopPropagation();
@@ -211,7 +218,7 @@ export default function TapeDetailsModal({ movie, onClose, onSelect }) {
                     <span>|</span>
                     <span>RATING: {movie.rating || "R"}</span>
                     <span>|</span>
-                    <span>STOCK ID: {Math.floor(Math.random() * 90000) + 10000}</span>
+                    <span>STOCK ID: {10000 + ((movie.id * 37) % 89999)}</span>
                   </div>
                 </div>
               ) : (

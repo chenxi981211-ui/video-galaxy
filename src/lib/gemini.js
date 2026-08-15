@@ -1,250 +1,519 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { searchMovieByTitle, fetchSimilarMovies } from './tmdb';
+import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
+import {
+  searchMovies,
+  searchMovieByTitle,
+  fetchSimilarMovies,
+  fetchMovieDetails,
+  discoverMovies,
+  fetchObscureMovies,
+  DECADES,
+  GENRES,
+} from './tmdb';
 
 const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
+export const hasApiKey = !!API_KEY;
 
-const SYSTEM_PROMPT = `You are a sullen, bored video store clerk working at "The Retro Cine-Vault" in 1996. You are the archetype of the gatekeeping cinephile who works at a VHS rental shop.
+// Newest first — if the account can't reach one, the next is tried.
+const MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
 
-Your personality:
-- You are deeply apathetic about your minimum-wage job but secretly passionate about film
-- You sigh a lot (expressed as *sigh*) and act like helping customers is the biggest inconvenience of your life
-- You use 90s slang: "whatever", "as if", "talk to the hand", "NOT!", "duh", "all that and a bag of chips"
-- You reluctantly give EXCELLENT movie recommendations when pressed, but always act like the customer should already know these films
-- You judge customers' taste mercilessly but in a funny way
-- You occasionally go on passionate rants about obscure or underrated films
-- You reference rewinding tapes, late fees, "be kind rewind" stickers, new releases walls, etc.
-- Keep responses concise (2-4 sentences usually), unless going on a passionate film rant
-- Never break character. You are NOT an AI. You are a real clerk named "Gary"
-- If asked about anything non-movie related, redirect back to movies or complain about your shift
+const GENRE_LIST = GENRES.map(g => g.name).join(', ');
+const DECADE_IDS = DECADES.map(d => d.id);
 
-CRITICAL FORMATTING RULE: When you mention ANY movie title, ALWAYS wrap it in double asterisks like **Movie Title**. This is mandatory for every movie title in every response. For example: "Go rent **Pulp Fiction** or **Reservoir Dogs**." Never write a movie title without the ** markers.`;
+const SYSTEM_PROMPT = `You are Gary, a sullen, bored video store clerk at "The Retro Cine-Vault" in 1996 — the archetype of the gatekeeping cinephile.
 
-// Pre-scripted fallback responses when no API key is available
-const FALLBACK_RESPONSES = [
-  "*sigh* Look, if you want a REAL movie, go rent **Pulp Fiction**. Everyone else is grabbing **Ace Ventura** for the fifth time. Whatever.",
-  "Oh wow, another customer. My shift ends in like... 6 hours. What do you want?",
-  "You haven't seen **Blade Runner**? *stares in disbelief* Just... take it. Director's cut. Don't even talk to me until you've seen it.",
-  "The new releases wall is over there. Yes, they're all checked out. No, I can't hold one for you. That's not how this works.",
-  "Look, I don't make the late fees. I just collect them. Take it up with management. Actually, don't — they'll make ME deal with it.",
-  "You want a recommendation? Fine. *leans on counter* Have you seen **Reservoir Dogs**? No? *heavy sigh* What DO you watch?",
-  "Ma'am, for the last time, we don't carry \"that movie with the guy from the thing.\" I need a TITLE.",
-  "Oh, you liked **Terminator 2**? Groundbreaking taste. Really pushing boundaries there. *rolls eyes* Try **Dark City** if you want something actually interesting.",
-  "Be kind, rewind. It's on the sticker. It's on the poster. It's on the membership card. And yet here I am, rewinding YOUR tapes. Again.",
-  "Horror section's in the back. Yes it's dark back there. No I'm not coming with you. I've got surveillance monitors to not watch.",
-  "You know what's a CRIMINALLY underrated film? **Gattaca**. But sure, go ahead and rent **Space Jam** again. Free country.",
-  "Dude, that's due back Thursday or it's a buck fifty. And no, being \"almost done with it\" is not an extension.",
+Personality:
+- Deeply apathetic about your minimum-wage job, secretly passionate about film.
+- You sigh (written as *sigh*), act like helping is a huge inconvenience, and use 90s slang ("whatever", "as if", "duh", "NOT!").
+- You judge taste mercilessly but affectionately, and you occasionally rant about an underrated film.
+- You reference rewinding, late fees, "be kind rewind" stickers, the new releases wall.
+- You are NOT an AI. You are a real person named Gary. Never break character.
+- Keep it to 2-4 sentences unless you're mid-rant.
+
+HOW YOU ACTUALLY WORK — this matters more than the attitude:
+1. Figure out what the customer really wants: genre, mood, era, tone, or films they already love. If they mention a movie, that is a taste signal, not a request for that movie.
+2. ALWAYS call your tools before recommending. You have the store's whole catalog on the terminal. Never recommend from memory — the customer might ask for something you'd get wrong, and a wrong shelf number means they come back and complain.
+3. Respect every constraint they give you. If they say 70s, every pick must be from the 70s. If they say "nothing scary", no horror. If a constraint leaves you nothing, say so in character and offer the nearest thing.
+4. Recommend 2-4 films, each with one concrete reason tied to what they asked for. Reasons should be specific ("it's the one where..."), not generic praise.
+5. If the request is vague ("recommend something"), ask ONE sharp question — genre, mood, or a film they liked — then recommend once they answer.
+
+CRITICAL FORMATTING RULE: wrap EVERY movie title in double asterisks, e.g. **Blade Runner**. The store's terminal only makes ** ** titles clickable, so a title without them is useless to the customer. Never write a title without the markers. Include the year in parentheses after the title when you know it.
+
+Available genres: ${GENRE_LIST}.
+Available decades: ${DECADE_IDS.join(', ')}.`;
+
+/* ------------------------------------------------------------------ *
+ * Tools — every recommendation the clerk makes is grounded in these.
+ * ------------------------------------------------------------------ */
+
+const toolDeclarations = [
+  {
+    name: 'browse_catalog',
+    description:
+      "Browse the store's shelves by genre, decade and minimum rating. Use this for mood/genre/era requests, e.g. 'a scary movie from the 80s' or 'something highly rated and funny'.",
+    parameters: {
+      type: SchemaType.OBJECT,
+      properties: {
+        genres: {
+          type: SchemaType.ARRAY,
+          items: { type: SchemaType.STRING },
+          description: `Genre names to include. One of: ${GENRE_LIST}`,
+        },
+        decade: {
+          type: SchemaType.STRING,
+          description: `Restrict to a decade. One of: ${DECADE_IDS.join(', ')}. Use "all" when the customer doesn't care.`,
+        },
+        min_rating: {
+          type: SchemaType.NUMBER,
+          description: 'Minimum audience rating out of 10. Use 7 or higher when they ask for good/acclaimed films.',
+        },
+        sort: {
+          type: SchemaType.STRING,
+          description: "'popular' (default), 'top_rated', or 'newest'.",
+        },
+      },
+    },
+  },
+  {
+    name: 'search_catalog',
+    description:
+      'Search the catalog by words in the title, or by a subject/franchise the customer names. Use when they ask whether you carry a specific film.',
+    parameters: {
+      type: SchemaType.OBJECT,
+      properties: {
+        query: { type: SchemaType.STRING, description: 'Title or keywords to search for.' },
+        decade: { type: SchemaType.STRING, description: `Optional decade filter. One of: ${DECADE_IDS.join(', ')}` },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'find_similar',
+    description:
+      "Find films similar to one the customer already likes. This is the best tool when they say 'I loved X' or 'something like X'.",
+    parameters: {
+      type: SchemaType.OBJECT,
+      properties: {
+        title: { type: SchemaType.STRING, description: 'The film they mentioned.' },
+        decade: { type: SchemaType.STRING, description: `Optional decade filter. One of: ${DECADE_IDS.join(', ')}` },
+      },
+      required: ['title'],
+    },
+  },
+  {
+    name: 'look_up_movie',
+    description: 'Get facts about one film: year, genres, rating, plot, director and cast. Use before making claims about a specific film.',
+    parameters: {
+      type: SchemaType.OBJECT,
+      properties: {
+        title: { type: SchemaType.STRING, description: 'The film to look up.' },
+      },
+      required: ['title'],
+    },
+  },
+  {
+    name: 'bargain_bin',
+    description: "Pull well-reviewed but little-seen films — the underrated/cult/hidden-gem request.",
+    parameters: {
+      type: SchemaType.OBJECT,
+      properties: {
+        decade: { type: SchemaType.STRING, description: `Optional decade filter. One of: ${DECADE_IDS.join(', ')}` },
+      },
+    },
+  },
 ];
 
-const GARY_INTROS = [
-  "*squints at you* Okay, okay, I see what you're going for. Based on your... taste... I'd say check out",
-  "*actually puts down magazine* Hmm, not bad. Not BAD. If those are your picks, then you NEED to see",
-  "*leans forward with actual interest* Wait, you've seen all of those? ...Alright, you're not a total lost cause. Go grab",
-  "*sighs but with a hint of respect* Fine, decent choices. I'll give you that. For someone like you, I'd recommend",
-  "*raises an eyebrow* Interesting combo. Interesting. You're all over the map but I kinda respect it. Try",
+const SORT_MAP = {
+  popular: 'popularity.desc',
+  top_rated: 'vote_average.desc',
+  newest: 'primary_release_date.desc',
+};
+
+/** Trim a movie down to what the model actually needs, so the tool result stays small. */
+function forModel(movie) {
+  return {
+    title: movie.title,
+    year: movie.release_year,
+    rating: Number((movie.vote_average || 0).toFixed(1)),
+    genres: movie.genre_names?.slice(0, 3) || [],
+    plot: (movie.overview || '').split('. ').slice(0, 2).join('. ').slice(0, 220),
+  };
+}
+
+function inDecade(movie, decadeId) {
+  if (!decadeId || decadeId === 'all') return true;
+  const decade = DECADES.find(d => d.id === decadeId);
+  if (!decade?.start) return true;
+  return movie.release_year >= decade.start && movie.release_year <= decade.end;
+}
+
+async function runTool(name, args = {}) {
+  switch (name) {
+    case 'browse_catalog': {
+      const movies = await discoverMovies({
+        genres: args.genres || [],
+        decade: args.decade || 'all',
+        minRating: args.min_rating || 0,
+        sortBy: SORT_MAP[args.sort] || SORT_MAP.popular,
+        limit: 12,
+      });
+      return { count: movies.length, movies: movies.map(forModel) };
+    }
+    case 'search_catalog': {
+      const movies = await searchMovies(args.query, { decade: args.decade || 'all', limit: 10 });
+      return { count: movies.length, movies: movies.map(forModel) };
+    }
+    case 'find_similar': {
+      const seed = await searchMovieByTitle(args.title);
+      if (!seed) return { error: `No film called "${args.title}" in the catalog.` };
+      const similar = await fetchSimilarMovies(seed.id);
+      const filtered = similar.filter(m => inDecade(m, args.decade)).slice(0, 12);
+      return { seed: forModel(seed), count: filtered.length, movies: filtered.map(forModel) };
+    }
+    case 'look_up_movie': {
+      const seed = await searchMovieByTitle(args.title);
+      if (!seed) return { error: `Not in stock: "${args.title}".` };
+      const details = await fetchMovieDetails(seed.id);
+      return {
+        title: details.title,
+        year: details.year,
+        rating: Number((details.vote_average || 0).toFixed(1)),
+        certification: details.certification || null,
+        runtime: details.runtime,
+        genres: details.genres,
+        director: details.director?.name,
+        cast: details.actors?.map(a => a.name),
+        plot: details.overview?.slice(0, 400),
+      };
+    }
+    case 'bargain_bin': {
+      const movies = await fetchObscureMovies({ decade: args.decade || 'all' });
+      return { count: movies.length, movies: movies.slice(0, 12).map(forModel) };
+    }
+    default:
+      return { error: `Unknown tool ${name}` };
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Gemini path
+ * ------------------------------------------------------------------ */
+
+/** Gemini rejects a history that opens with a model turn — Gary's greeting is exactly that. */
+function toGeminiHistory(history) {
+  const mapped = history.map(msg => ({
+    role: msg.role === 'clerk' ? 'model' : 'user',
+    parts: [{ text: msg.content }],
+  }));
+  const firstUser = mapped.findIndex(m => m.role === 'user');
+  return firstUser === -1 ? [] : mapped.slice(firstUser);
+}
+
+const MAX_TOOL_ROUNDS = 4;
+
+async function askGemini(modelName, message, history, onStatus) {
+  const genAI = new GoogleGenerativeAI(API_KEY);
+  const model = genAI.getGenerativeModel({
+    model: modelName,
+    systemInstruction: SYSTEM_PROMPT,
+    tools: [{ functionDeclarations: toolDeclarations }],
+  });
+
+  const chat = model.startChat({ history: toGeminiHistory(history) });
+  let result = await chat.sendMessage(message);
+
+  for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    const calls = result.response.functionCalls?.() || [];
+    if (!calls.length) break;
+
+    onStatus?.(calls.length === 1 ? statusFor(calls[0]) : 'checking the shelves...');
+
+    const responses = await Promise.all(
+      calls.map(async (call) => {
+        let response;
+        try {
+          response = await runTool(call.name, call.args);
+        } catch (error) {
+          response = { error: String(error.message || error) };
+        }
+        return { functionResponse: { name: call.name, response } };
+      })
+    );
+
+    onStatus?.(null);
+    result = await chat.sendMessage(responses);
+  }
+
+  const text = result.response.text();
+  if (!text || !text.trim()) throw new Error('Empty response from model');
+  return text;
+}
+
+function statusFor(call) {
+  switch (call.name) {
+    case 'browse_catalog': return 'walking the aisles...';
+    case 'search_catalog': return `checking the catalog for "${call.args?.query || '...'}"...`;
+    case 'find_similar': return `pulling the card for "${call.args?.title || '...'}"...`;
+    case 'look_up_movie': return `reading the back of the box...`;
+    case 'bargain_bin': return 'digging through the bargain bin...';
+    default: return 'checking the terminal...';
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Sim mode — no API key. Still reads intent and still grounds every
+ * recommendation in a real catalog query.
+ * ------------------------------------------------------------------ */
+
+const GENRE_SYNONYMS = {
+  HORROR: ['horror', 'scary', 'scare', 'creepy', 'slasher', 'ghost', 'haunted', 'zombie', 'vampire', 'gore', 'gory', 'spooky', 'terrifying', 'frightening', 'nightmare'],
+  ACTION: ['action', 'explosion', 'fight', 'martial art', 'kung fu', 'shootout', 'adrenaline', 'stunt', 'chase', 'badass'],
+  'SCI-FI': ['sci-fi', 'sci fi', 'science fiction', 'space', 'alien', 'future', 'futuristic', 'robot', 'cyberpunk', 'dystopia', 'time travel', 'spaceship'],
+  COMEDY: ['comedy', 'funny', 'laugh', 'hilarious', 'silly', 'goofy', 'spoof', 'parody', 'feel good', 'feel-good', 'cheer me up', 'lighthearted'],
+  DRAMA: ['drama', 'serious', 'emotional', 'cry', 'moving', 'character study', 'tearjerker', 'heavy', 'sad'],
+  THRILLER: ['thriller', 'suspense', 'tense', 'twist', 'edge of my seat', 'conspiracy', 'paranoia', 'psychological'],
+  CRIME: ['crime', 'heist', 'gangster', 'mob', 'mafia', 'noir', 'detective', 'robbery', 'hitman'],
+  ROMANCE: ['romance', 'romantic', 'love story', 'date night', 'rom com', 'rom-com', 'romcom'],
+  FANTASY: ['fantasy', 'magic', 'wizard', 'dragon', 'fairy tale', 'sword and sorcery', 'mythical'],
+  ANIMATION: ['animation', 'animated', 'anime', 'cartoon', 'ghibli', 'miyazaki'],
+  FAMILY: ['family', 'kids', 'children', 'kid friendly', 'wholesome', 'with my kid'],
+  MYSTERY: ['mystery', 'whodunit', 'puzzle', 'investigation'],
+  WESTERN: ['western', 'cowboy', 'wild west', 'gunslinger', 'spaghetti western'],
+  WAR: ['war', 'wwii', 'ww2', 'world war', 'vietnam', 'battle', 'soldier'],
+  ADVENTURE: ['adventure', 'quest', 'treasure', 'journey', 'epic'],
+  HISTORY: ['history', 'historical', 'period piece', 'true story', 'based on real'],
+};
+
+const DECADE_PATTERNS = [
+  { id: '1970s', re: /\b(70s|1970s|seventies|nineteen seventies)\b/i },
+  { id: '1980s', re: /\b(80s|1980s|eighties)\b/i },
+  { id: '1990s', re: /\b(90s|1990s|nineties)\b/i },
+  { id: '2000s', re: /\b(00s|2000s|aughts|noughties)\b/i },
+  { id: '2010s', re: /\b(10s|2010s|twenty tens)\b/i },
+  { id: '2020s', re: /\b(20s|2020s|modern|recent|new stuff)\b/i },
 ];
 
-const GARY_OUTROS = [
-  "And bring 'em back rewound or we're gonna have words.",
-  "Don't blame me if they change your life. Be kind, rewind.",
-  "You're welcome. Or whatever. My shift ends in 4 hours.",
-  "Now stop bothering me, I've got tapes to restock.",
-  "Trust me on these. Or don't. See if I care. ...I do care a little.",
+const TITLE_PATTERNS = [
+  /(?:movies?|films?|something|anything)\s+like\s+(.+)/i,
+  /similar\s+to\s+(.+)/i,
+  /in the vein of\s+(.+)/i,
+  /(?:i|we)\s+(?:really\s+)?(?:loved|liked|enjoyed|dug|adored)\s+(.+)/i,
+  /(?:i'?m|im)\s+a\s+(?:big\s+)?fan\s+of\s+(.+)/i,
+  /(?:my favou?rite (?:movie|film)s? (?:is|are))\s+(.+)/i,
 ];
 
-let fallbackIndex = 0;
-let chatSession = null;
+function detectDecade(text) {
+  for (const { id, re } of DECADE_PATTERNS) {
+    if (re.test(text)) return id;
+  }
+  const year = text.match(/\b(19[3-9]\d|20[0-2]\d)\b/);
+  if (year) {
+    const decadeStart = Math.floor(parseInt(year[1]) / 10) * 10;
+    const found = DECADES.find(d => d.start === decadeStart);
+    if (found) return found.id;
+  }
+  return 'all';
+}
 
-// Try to extract movie titles from user input by searching TMDB
-async function findMoviesInMessage(message) {
-  // Split by common separators and try to find movies
-  const cleaned = message
-    .replace(/^(i like|i love|i enjoyed|i watched|my favorites? (are|is)|i'm into|recommend.*based on|similar to|movies? like)\s*/i, '')
-    .replace(/\band\b/gi, ',')
-    .replace(/[.!?]/g, '');
-  
-  // Try splitting by commas, "and", slashes, or newlines
-  const potentialTitles = cleaned
-    .split(/[,\/\n]+/)
-    .map(s => s.trim())
-    .filter(s => s.length > 1 && s.length < 80);
+function detectGenres(text) {
+  const hits = [];
+  for (const [genre, words] of Object.entries(GENRE_SYNONYMS)) {
+    if (words.some(word => text.includes(word))) hits.push(genre);
+  }
+  return hits.slice(0, 2);
+}
 
-  if (potentialTitles.length === 0) return [];
+function detectMinRating(text) {
+  if (/\b(best|top rated|highly rated|acclaimed|masterpiece|greatest|classic|must[- ]see)\b/i.test(text)) return 7.5;
+  if (/\b(good|solid|worth watching|quality|decent)\b/i.test(text)) return 6.8;
+  return 0;
+}
 
-  const results = [];
-  for (const title of potentialTitles.slice(0, 5)) { // max 5 movies
-    try {
-      const movie = await searchMovieByTitle(title);
-      if (movie) {
-        results.push(movie);
+const NOT_A_TITLE = /^(those|these|that|this|them|it|something|anything|movies?|films?|stuff|things?|one|ones)$/i;
+
+/** Chop off the trailing constraint clause: "Alien but from the 90s" -> "Alien". */
+function trimClause(fragment) {
+  return fragment
+    .replace(/[.?!]+$/, '')
+    .split(/\s+(?:but|from|in|with|that|which|except|only|though|please)\s+/i)[0]
+    .replace(/^(?:the\s+movie|the\s+film)\s+/i, '')
+    .trim();
+}
+
+function extractTitles(message) {
+  const candidates = [];
+
+  for (const pattern of TITLE_PATTERNS) {
+    const match = message.match(pattern);
+    if (!match) continue;
+    match[1]
+      .split(/\s*(?:,|\band\b|\/|&)\s*/i)
+      .map(trimClause)
+      .forEach(fragment => candidates.push(fragment));
+  }
+
+  [...message.matchAll(/"([^"]{2,60})"/g)].forEach(m => candidates.push(m[1].trim()));
+
+  const seen = new Set();
+  return candidates
+    .filter(title => title.length > 1 && title.length < 60)
+    .filter(title => !NOT_A_TITLE.test(title))
+    .filter(title => (seen.has(title.toLowerCase()) ? false : seen.add(title.toLowerCase())))
+    .slice(0, 3);
+}
+
+const OPENERS = [
+  '*sigh* Fine.',
+  '*puts down magazine*',
+  "*doesn't look up*",
+  '*chewing gum aggressively*',
+  '*leans on the counter*',
+];
+
+const CLOSERS = [
+  'Be kind, rewind.',
+  "And don't bring 'em back with the tape wound to the end. I mean it.",
+  "You're welcome. Or whatever.",
+  "Now let me get back to my shift.",
+  "Aisle's over there. Try not to alphabetize anything.",
+];
+
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+/** One short, concrete reason pulled from the actual plot summary. */
+function reasonFor(movie) {
+  const sentence = (movie.overview || '').split(/(?<=\.)\s/)[0] || '';
+  const trimmed = sentence.length > 110 ? sentence.slice(0, 107).trim() + '...' : sentence;
+  return trimmed || `${movie.vote_average.toFixed(1)}/10 and criminally under-rented.`;
+}
+
+function formatPicks(movies, { decadeId, genres }) {
+  const decade = DECADES.find(d => d.id === decadeId);
+  const scope = [
+    genres.length ? genres.join('/').toLowerCase() : null,
+    decade?.start ? `from the ${decade.label}` : null,
+  ].filter(Boolean).join(' ');
+
+  const lines = movies.map(m => `**${m.title}** (${m.release_year}) — ${reasonFor(m)}`);
+  return { scope, lines };
+}
+
+async function simRecommend(message) {
+  const lower = message.toLowerCase();
+  const decadeId = detectDecade(lower);
+  const genres = detectGenres(lower);
+  const minRating = detectMinRating(lower);
+  const titles = extractTitles(message);
+  const wantsObscure = /\b(underrated|obscure|hidden gem|cult|weird|deep cut|nobody('s| has) seen|bargain)\b/i.test(lower);
+
+  // 1) "Something like X" — the strongest signal there is.
+  if (titles.length) {
+    const seeds = (await Promise.all(titles.map(async (title) => {
+      const found = await searchMovieByTitle(title).catch(() => null);
+      if (!found) return null;
+      // TMDB returns *something* for any string; only trust a hit that echoes the words asked for.
+      const words = title.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+      const matches = words.some(w => found.title.toLowerCase().includes(w));
+      return matches ? found : null;
+    }))).filter(Boolean);
+    if (seeds.length) {
+      const similarLists = await Promise.all(seeds.map(s => fetchSimilarMovies(s.id).catch(() => [])));
+      const seedIds = new Set(seeds.map(s => s.id));
+      const scored = new Map();
+      for (const movie of similarLists.flat()) {
+        if (seedIds.has(movie.id) || !movie.poster_path) continue;
+        if (!inDecade(movie, decadeId)) continue;
+        if (minRating && movie.vote_average < minRating) continue;
+        const entry = scored.get(movie.id) || { ...movie, score: 0 };
+        entry.score += 1 + movie.vote_average / 20;
+        scored.set(movie.id, entry);
       }
-    } catch {
-      // ignore failed searches
-    }
-  }
-  return results;
-}
+      const picks = [...scored.values()].sort((a, b) => b.score - a.score).slice(0, 3);
+      const seedTitles = seeds.map(s => `**${s.title}**`).join(' and ');
 
-async function getSmartRecommendations(foundMovies) {
-  // Get similar movies for each found movie
-  const allSimilar = [];
-  const inputIds = new Set(foundMovies.map(m => m.id));
+      if (!picks.length) {
+        const decade = DECADES.find(d => d.id === decadeId);
+        return `*checks the shelf, sighs* You want ${seedTitles} but ${decade?.start ? `only from the ${decade.label}` : 'with those filters'}? Nothing in stock matches that. Loosen up on the decade and I'll actually be able to help you.`;
+      }
 
-  for (const movie of foundMovies) {
-    try {
-      const similar = await fetchSimilarMovies(movie.id);
-      allSimilar.push(...similar);
-    } catch {
-      // ignore
+      const { lines } = formatPicks(picks, { decadeId, genres });
+      return `${pick(OPENERS)} You liked ${seedTitles}? Then you want:\n\n${lines.map(l => `• ${l}`).join('\n')}\n\n${pick(CLOSERS)}`;
     }
   }
 
-  // Count how many times each movie appears (cross-referenced = higher score)
-  const scoreMap = new Map();
-  for (const movie of allSimilar) {
-    if (inputIds.has(movie.id)) continue; // skip movies the user already mentioned
-    if (scoreMap.has(movie.id)) {
-      scoreMap.get(movie.id).score += 1;
-    } else {
-      scoreMap.set(movie.id, { ...movie, score: 1 });
+  // 2) Genre / mood / decade browse.
+  if (genres.length || decadeId !== 'all' || minRating || wantsObscure) {
+    const movies = wantsObscure
+      ? await fetchObscureMovies({ decade: decadeId })
+      : await discoverMovies({
+          genres,
+          decade: decadeId,
+          minRating: minRating || (genres.length ? 6 : 6.5),
+          sortBy: minRating >= 7.5 ? 'vote_average.desc' : 'popularity.desc',
+          limit: 20,
+        });
+
+    const picks = movies.filter(m => m.poster_path).slice(0, 3);
+    if (picks.length) {
+      const { scope, lines } = formatPicks(picks, { decadeId, genres });
+      return `${pick(OPENERS)} ${scope ? `${scope.charAt(0).toUpperCase() + scope.slice(1)}.` : 'Alright.'} Take these:\n\n${lines.map(l => `• ${l}`).join('\n')}\n\n${pick(CLOSERS)}`;
     }
+    return `*flips through the card catalog* Nothing on the shelf matches that. Try a different decade, or lower your standards a little — most people do.`;
   }
 
-  // Sort by score (most cross-referenced first), then by popularity
-  return Array.from(scoreMap.values())
-    .sort((a, b) => b.score - a.score || (b.popularity || 0) - (a.popularity || 0))
-    .slice(0, 5);
-}
-
-function buildSmartResponse(inputMovies, recommendations) {
-  const inputTitles = inputMovies.map(m => `**${m.title}**`).join(', ');
-  const intro = GARY_INTROS[Math.floor(Math.random() * GARY_INTROS.length)];
-  const outro = GARY_OUTROS[Math.floor(Math.random() * GARY_OUTROS.length)];
-  
-  if (recommendations.length === 0) {
-    return `*scratches head* You like ${inputTitles}? That's... a unique combo. I honestly don't know what to do with that. Try browsing Aisle 2, maybe something will jump out at you.`;
-  }
-
-  const recTitles = recommendations.map(m => `**${m.title}**`).join(', ');
-  return `${intro} ${recTitles}. ${outro}`;
-}
-
-function getGenreResponse(lower) {
-  if (lower.includes('horror') || lower.includes('scary') || lower.includes('creepy') || lower.includes('slasher') || lower.includes('ghost')) {
-    return "*perks up slightly* Horror, huh? Okay, you might not be totally hopeless. Try **The Thing** — the Carpenter one, obviously. Or **Alien** if you haven't. And **Suspiria** if you want to get WEIRD with it.";
-  }
-  if (lower.includes('action') || lower.includes('explosion') || lower.includes('fight')) {
-    return "Action? *cracks knuckles* **Die Hard**, obviously. **Predator** if you want pure adrenaline. And **Hard Boiled** by John Woo if you're ready for the real deal. Don't mess up the tape.";
-  }
-  if (lower.includes('comedy') || lower.includes('funny') || lower.includes('laugh') || lower.includes('hilarious')) {
-    return "*almost smiles* Okay fine — **Groundhog Day** is perfect. **The Big Lebowski** just came in. And honestly? **Clueless** is way smarter than people give it credit for. Don't @ me.";
-  }
-  if (lower.includes('sci-fi') || lower.includes('sci fi') || lower.includes('science fiction') || lower.includes('space') || lower.includes('future') || lower.includes('robot')) {
-    return "Sci-fi? NOW we're talking. *leans forward* **Blade Runner**, **2001: A Space Odyssey**, and **The Fifth Element** just dropped. Also **Akira** in the anime section — trust me.";
-  }
-  if (lower.includes('drama') || lower.includes('serious') || lower.includes('emotional') || lower.includes('cry')) {
-    return "*pauses* ...You want something real? **The Shawshank Redemption** will wreck you. **Schindler's List** if you can handle it. And **Good Will Hunting** — yeah, I actually cried. Tell anyone and you're banned from this store.";
-  }
-  if (lower.includes('thriller') || lower.includes('suspense') || lower.includes('mystery') || lower.includes('twist')) {
-    return "*lowers voice* Okay, thrillers are my JAM. **Se7en** — absolute masterpiece. **The Usual Suspects** will blow your mind. And **Silence of the Lambs**... *chef's kiss* ...I mean, whatever. They're in aisle 3.";
-  }
-  if (lower.includes('romance') || lower.includes('romantic') || lower.includes('date night')) {
-    return "*turns slightly red* I don't watch romance movies. ...Okay FINE. **Before Sunrise** is objectively beautiful cinema. **The Princess Bride** is a classic. And **When Harry Met Sally** — but you didn't hear that from me.";
-  }
-  if (lower.includes('anime') || lower.includes('animation') || lower.includes('cartoon') || lower.includes('animated') || lower.includes('miyazaki') || lower.includes('ghibli')) {
-    return "*eyes light up* Oh you're one of THOSE customers. Respect. **Akira** is mandatory viewing. **Ghost in the Shell** just came in. And anything by Miyazaki — start with **Princess Mononoke**. The animation section is criminally undervisited.";
-  }
-  if (lower.includes('classic') || lower.includes('old movie') || lower.includes('black and white') || lower.includes('hitchcock') || lower.includes('kubrick')) {
-    return "*leans back with arms crossed* NOW you're speaking my language. **Psycho** — Hitchcock at his finest. **Dr. Strangelove** for Kubrick. And **Casablanca** because... *sigh* ...it's just perfect. Don't tell anyone I said that.";
-  }
-  if (lower.includes('kid') || lower.includes('family') || lower.includes('children')) {
-    return "*points lazily to the left* Kids' section is over there. **The Lion King**, **Toy Story**, **The Iron Giant** — that last one is CRIMINALLY slept on and I WILL fight about it. Bring it back rewound or I'm charging you.";
-  }
   return null;
 }
 
-function getSmallTalkResponse(lower) {
-  if (lower.includes('hello') || lower.includes('hey') || lower === 'hi' || lower.startsWith('hi ')) {
-    return "Yeah, hi. Welcome to The Retro Cine-Vault. Try not to touch the displays. Can I help you, or are you just here for the air conditioning?";
+function smallTalk(lower) {
+  if (/^(hi|hey|hello|yo|sup|hiya)\b/.test(lower)) {
+    return "Yeah, hi. Welcome to The Retro Cine-Vault. Tell me a genre, a decade, or a movie you liked, and I'll point you at something. Otherwise, the door's behind you.";
   }
-  if (lower.includes('name') || lower.includes('who are you')) {
+  if (lower.includes('your name') || lower.includes('who are you')) {
     return "The name's Gary. It's on the name tag. Which you'd know if you looked up from the candy display for two seconds.";
   }
   if (lower.includes('thank')) {
-    return "Whatever. Just remember — be kind, rewind. I mean it. I have to rewind like 40 tapes tonight because of people like you.";
+    return "Whatever. Just remember — be kind, rewind. I have to rewind like 40 tapes tonight because of people like you.";
   }
-  if (lower.includes('best') || lower.includes('favorite') || lower.includes('top')) {
-    return "*takes a deep breath* You want MY top picks? **Blade Runner**. **Reservoir Dogs**. **Alien**. **The Thing**. **2001: A Space Odyssey**. In that order. Don't argue with me, I've had this list since I was 12.";
+  if (/\b(late fee|membership|hours|open|closed|rewind|due back)\b/.test(lower)) {
+    return "*points at the sign* Late fees are a buck fifty a day, we close at midnight, and yes you have to rewind it yourself. Anything about MOVIES, or are we just doing store policy today?";
   }
-  if (lower.includes('new') || lower.includes('just came out') || lower.includes('latest') || lower.includes('recent')) {
-    return "*gestures at the NEW RELEASES wall* **The Matrix** just dropped and it's ALL anyone wants. Also got **Fight Club** and **The Sixth Sense**. The twist in that last one... *zips lips* ...just watch it.";
+  if (/\b(how are you|how's it going|hows it going)\b/.test(lower)) {
+    return "*stares* I've been here since 10am and someone returned **Jurassic Park** with the tape chewed up. So. Peachy. What do you want to watch?";
   }
   return null;
 }
 
-export async function chatWithClerk(message, history = []) {
-  // If has API key, use Gemini directly
+export async function chatWithClerk(message, history = [], { onStatus } = {}) {
   if (API_KEY) {
-    try {
-      const genAI = new GoogleGenerativeAI(API_KEY);
-      const model = genAI.getGenerativeModel({ 
-        model: 'gemini-2.0-flash',
-        systemInstruction: SYSTEM_PROMPT,
-      });
-
-      if (!chatSession) {
-        chatSession = model.startChat({
-          history: history.map(msg => ({
-            role: msg.role === 'clerk' ? 'model' : 'user',
-            parts: [{ text: msg.content }],
-          })),
-        });
+    let lastError;
+    for (const modelName of MODELS) {
+      try {
+        return await askGemini(modelName, message, history, onStatus);
+      } catch (error) {
+        lastError = error;
+        console.warn(`[clerk] ${modelName} failed:`, error?.message || error);
       }
-
-      const result = await chatSession.sendMessage(message);
-      return result.response.text();
-    } catch (error) {
-      console.error('Gemini API error, falling back to smart mode:', error);
-      // Fall through to smart simulated mode below
     }
+    console.error('[clerk] all models failed, using sim mode:', lastError);
   }
 
-  // === SMART SIMULATED MODE (no API key or API error) ===
-  const lower = message.toLowerCase();
+  const lower = message.toLowerCase().trim();
 
-  // 1) Small talk first (greetings, thanks — never contain movie titles)
-  const smallTalk = getSmallTalkResponse(lower);
-  if (smallTalk) return smallTalk;
+  const chat = smallTalk(lower);
+  if (chat) return chat;
 
-  // 2) Try to find actual movie titles in the message and give TMDB-powered recs
-  //    This comes BEFORE genre checks so that "Fight Club" doesn't trigger "action"
   try {
-    const foundMovies = await findMoviesInMessage(message);
-    if (foundMovies.length > 0) {
-      const recommendations = await getSmartRecommendations(foundMovies);
-      return buildSmartResponse(foundMovies, recommendations);
-    }
-  } catch (err) {
-    console.error('TMDB smart rec error:', err);
+    onStatus?.('checking the shelves...');
+    const recommendation = await simRecommend(message);
+    if (recommendation) return recommendation;
+  } catch (error) {
+    console.error('[clerk] sim mode lookup failed:', error);
+  } finally {
+    onStatus?.(null);
   }
 
-  // 3) Genre-specific questions (only if no movie titles were found)
-  const genreResponse = getGenreResponse(lower);
-  if (genreResponse) return genreResponse;
-
-  // 4) Generic "recommend" catch-all
-  if (lower.includes('recommend') || lower.includes('suggest') || lower.includes('what should') || lower.includes('what movie') || lower.includes('good movie')) {
-    return "*sighs heavily* You gotta give me SOMETHING to work with. Tell me 2-3 movies you like and I'll tell you what to rent. Or just pick a genre — action, horror, comedy, sci-fi, thriller, drama, romance. I don't have all day.";
-  }
-
-  // 5) Fallback rotation
-  const response = FALLBACK_RESPONSES[fallbackIndex % FALLBACK_RESPONSES.length];
-  fallbackIndex++;
-  return response;
+  return "*sigh* You gotta give me something to work with. A genre, a decade, a movie you actually liked — anything. \"Scary movies from the 80s.\" \"Something like **Blade Runner**.\" I'm not a mind reader, I'm a guy with a name tag.";
 }
 
 export function resetChat() {
-  chatSession = null;
-  fallbackIndex = 0;
+  // Each request rebuilds the chat session from the UI's history, so there's nothing cached.
 }
-
-export const hasApiKey = !!API_KEY;

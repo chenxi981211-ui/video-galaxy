@@ -515,6 +515,45 @@ body {
   margin-top: 2px;
 }
 
+/* Step buttons either side of the readout, for people who'd rather not drag */
+.vcr-step {
+  width: 20px;
+  height: 24px;
+  background: #14121f;
+  border: 1px solid #2f2c45;
+  border-radius: 3px;
+  color: #7a7296;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.vcr-step:hover { color: #00ffff; border-color: rgba(0, 255, 255, 0.4); }
+
+.vcr-reset {
+  margin-top: 2px;
+  width: 100%;
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ff4fd8;
+  background: rgba(255, 0, 200, 0.08);
+  border: 1px solid rgba(255, 0, 200, 0.3);
+  border-radius: 3px;
+  padding: 2px 0;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.vcr-reset:hover:not(:disabled) { background: rgba(255, 0, 200, 0.2); color: #fff; }
+.vcr-reset:disabled {
+  color: #666;
+  background: transparent;
+  border-color: transparent;
+  cursor: default;
+  letter-spacing: 0.15em;
+}
+
 /* ========== VHS Static Overlay ========== */
 
 .vhs-static-overlay {
@@ -591,4 +630,733 @@ body {
 .wood-texture {
   background-image: url("https://www.transparenttextures.com/patterns/wood-pattern.png");
   opacity: 0.15;
+}
+
+/* ================================================================
+   VHS TAPES — spine on the shelf, slipcase in the pulled-out view
+   ================================================================ */
+
+:root {
+  /* Tapes scale with the viewport so two full shelves always fit on screen */
+  --spine-w: clamp(34px, 3.6vh, 46px);
+  --spine-h: clamp(168px, 25vh, 290px);
+}
+
+.tape-slot {
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--spine-w);
+  height: var(--spine-h);
+  transform: rotate(var(--tape-tilt, 0deg));
+  transform-origin: bottom center;
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.tape-slot:hover,
+.tape-slot:focus-within {
+  transform: translateY(-18px) rotate(0deg);
+  z-index: 6;
+}
+
+.tape-spine {
+  position: absolute;
+  inset: 0;
+  display: block;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  border-radius: 3px 3px 2px 2px;
+  /* Moulded black plastic clamshell */
+  background:
+    linear-gradient(90deg, #000 0%, #17171a 14%, #2a2a30 42%, #1d1d22 72%, #000 100%);
+  box-shadow:
+    0 10px 18px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset -2px 0 6px rgba(0, 0, 0, 0.8);
+  transition: box-shadow 0.2s, filter 0.2s;
+}
+
+.tape-slot:hover .tape-spine,
+.tape-spine:focus-visible {
+  box-shadow:
+    0 18px 26px rgba(0, 0, 0, 0.8),
+    0 0 0 1px var(--tape-ink),
+    0 0 22px color-mix(in srgb, var(--tape-ink) 45%, transparent);
+  outline: none;
+}
+
+.tape-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.16) 0%, transparent 22%, transparent 78%, rgba(255, 255, 255, 0.06) 100%);
+  pointer-events: none;
+}
+
+/* The printed paper label wrapped around the case */
+.tape-label {
+  position: absolute;
+  inset: 5px 4px 6px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px 5px;
+  background: var(--tape-label);
+  background-image:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.06), transparent 12%, transparent 88%, rgba(0, 0, 0, 0.12)),
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.12'/%3E%3C/svg%3E");
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+  color: #14141a;
+  overflow: hidden;
+}
+
+/* Studio band at the top, in the genre's colour */
+.tape-studio {
+  width: 100%;
+  flex: 0 0 auto;
+  background: var(--tape-ink);
+  color: #0d0d10;
+  font-family: Impact, 'Arial Narrow Bold', sans-serif;
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  text-align: center;
+  padding: 3px 0;
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+}
+
+.tape-title-well {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  overflow: hidden;
+}
+
+/* Reads top-to-bottom like a real spine, and clips with an ellipsis when the title is long */
+.tape-title {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  max-height: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif;
+  font-size: 15px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #16161c;
+  text-shadow: 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.tape-meta {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-family: 'VT323', monospace;
+  line-height: 1;
+}
+
+.tape-year {
+  font-size: 12px;
+  color: #33333d;
+  letter-spacing: 0.02em;
+}
+
+.tape-rating {
+  font-size: 8px;
+  font-family: Impact, sans-serif;
+  letter-spacing: 0.06em;
+  padding: 1px 3px;
+  border: 1px solid rgba(0, 0, 0, 0.55);
+  color: #1a1a20;
+}
+
+.tape-barcode {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 1px;
+  align-items: flex-end;
+  height: 12px;
+  padding: 1px 2px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+.tape-barcode i {
+  display: block;
+  height: 100%;
+  background: #111;
+}
+
+.tape-catalog {
+  flex: 0 0 auto;
+  font-family: 'VT323', monospace;
+  font-size: 9px;
+  color: #4a4a55;
+  letter-spacing: 0.08em;
+}
+
+.tape-rewind-sticker {
+  position: absolute;
+  top: 34%;
+  left: 50%;
+  transform: translateX(-50%) rotate(-6deg);
+  background: #ffe600;
+  color: #111;
+  font-family: Impact, sans-serif;
+  font-size: 6px;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  text-align: center;
+  padding: 2px 3px;
+  border-radius: 1px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+/* Scuffed corners — the tapes that get rented most look the worst */
+.tape-edge-wear {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(255, 255, 255, calc(var(--tape-scuff) * 4)) 0 3px, transparent 4px),
+    radial-gradient(circle at 100% 0%, rgba(255, 255, 255, calc(var(--tape-scuff) * 3)) 0 2px, transparent 3px),
+    radial-gradient(circle at 0% 100%, rgba(255, 255, 255, calc(var(--tape-scuff) * 3)) 0 2px, transparent 3px);
+  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Pulled-out slipcase (hover preview / bargain bin) ---------- */
+
+.tape-case {
+  width: 210px;
+  background: #16121c;
+  border: 1px solid #3a3348;
+  border-radius: 3px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+/* Landscape variant: poster beside the details, short enough to never run off-screen */
+.tape-case-row {
+  display: flex;
+  width: 350px;
+}
+.tape-case-row .tape-case-art { flex: 0 0 116px; width: 116px; }
+.tape-case-row .tape-case-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.tape-case-row .tape-case-price { font-size: 11px; bottom: 6px; left: 6px; }
+
+.tape-case-blurb {
+  margin-top: 6px;
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  line-height: 1.25;
+  color: #8f88a8;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tape-case-art {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  background: #0b0910;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.tape-case-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tape-case-noart {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 12px;
+  text-align: center;
+  font-family: Impact, sans-serif;
+  text-transform: uppercase;
+  color: #6c6480;
+}
+
+.tape-case-grain {
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.14'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.tape-case-satin {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.18) 0%, transparent 35%, rgba(0, 0, 0, 0.35) 100%);
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+.tape-case-price {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  background: #ff5722;
+  color: #f8f4ea;
+  font-family: Impact, sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  padding: 4px 6px;
+  transform: rotate(-6deg);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.tape-case-price span { font-size: 8px; letter-spacing: 0.1em; }
+
+.tape-case-info { padding: 8px 10px 10px; }
+
+.tape-case-title {
+  font-family: Impact, 'Arial Narrow Bold', sans-serif;
+  font-size: 17px;
+  line-height: 1.05;
+  text-transform: uppercase;
+  color: #fff;
+  letter-spacing: 0.01em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tape-case-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  color: #9d94b4;
+}
+
+.tape-case-star { color: var(--color-neon-yellow); }
+
+.tape-case-cert {
+  border: 1px solid #55506a;
+  padding: 0 4px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.tape-case-genres {
+  margin-top: 2px;
+  font-family: 'VT323', monospace;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  color: var(--tape-ink);
+  text-transform: uppercase;
+}
+
+.tape-case-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tape-case-btn {
+  flex: 1;
+  background: #241d30;
+  border: 1px solid #4b4162;
+  color: #d8d0e8;
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  padding: 4px 0;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.tape-case-btn:hover {
+  background: var(--color-neon-blue);
+  border-color: var(--color-neon-blue);
+  color: #0b0910;
+}
+
+.tape-case-heart {
+  width: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #241d30;
+  border: 1px solid #4b4162;
+  color: #9d94b4;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.tape-case-heart:hover { color: var(--color-neon-pink); border-color: var(--color-neon-pink); }
+.tape-case-heart.is-saved { color: var(--color-neon-pink); border-color: var(--color-neon-pink); }
+
+/* Hover preview layer — fixed so the shelf's scroll box can't clip it */
+.tape-preview-layer {
+  position: fixed;
+  z-index: 120;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+  animation: tape-pop 0.16s ease-out;
+}
+.tape-preview-layer .tape-case { pointer-events: auto; }
+
+@keyframes tape-pop {
+  from { opacity: 0; transform: translate(-50%, -96%) scale(0.96); }
+  to { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+}
+
+/* ================================================================
+   SHELVING — a full aisle unit with three loaded shelves
+   ================================================================ */
+
+.shelf-case {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px 8px 0 0;
+  padding: 10px 0 0;
+  background:
+    linear-gradient(180deg, #2b1c12 0%, #241710 100%);
+  border: 3px solid #3d2718;
+  border-bottom: 0;
+  box-shadow:
+    0 -10px 60px rgba(0, 0, 0, 0.7),
+    inset 0 40px 60px rgba(0, 0, 0, 0.55);
+}
+
+.shelf-row {
+  position: relative;
+  height: calc(var(--spine-h) + 30px);
+  display: flex;
+  align-items: flex-end;
+}
+
+/* Wooden board each row of tapes stands on */
+.shelf-board {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 14px;
+  background: linear-gradient(180deg, #6b4c35 0%, #4a3020 35%, #2f1e12 100%);
+  border-top: 2px solid #7d5c40;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  z-index: 4;
+}
+
+/* Shadow gradient at the back of each shelf so tapes sit *in* the unit */
+.shelf-row::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 14px 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.25) 30%, transparent 60%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.shelf-tapes {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  padding: 0 22px 14px;
+  min-width: max-content;
+  /* Centres a short row without clipping a long one (justify-content would clip) */
+  margin: 0 auto;
+}
+
+.shelf-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scroll-behavior: smooth;
+  overscroll-behavior-x: contain;
+}
+
+.shelf-scroll::-webkit-scrollbar { height: 10px; }
+.shelf-scroll::-webkit-scrollbar-track { background: #1a1008; }
+.shelf-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #6b4c35, #3a2415);
+  border-radius: 5px;
+}
+.shelf-scroll::-webkit-scrollbar-thumb:hover { background: #8a6244; }
+
+/* Hanging aisle sign */
+.aisle-sign {
+  position: relative;
+  background: #001f3f;
+  border: 4px solid var(--color-neon-yellow);
+  padding: 8px 26px;
+  border-radius: 2px;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.85), inset 0 -14px 24px rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+
+.aisle-sign::before,
+.aisle-sign::after {
+  content: '';
+  position: absolute;
+  top: -22px;
+  width: 2px;
+  height: 22px;
+  background: repeating-linear-gradient(180deg, #6f6f7a 0 3px, transparent 3px 6px);
+}
+.aisle-sign::before { left: 22px; }
+.aisle-sign::after { right: 22px; }
+
+.aisle-sign-number {
+  font-family: 'VT323', monospace;
+  font-size: 13px;
+  letter-spacing: 0.42em;
+  color: #7fd4ff;
+  text-shadow: 0 0 8px rgba(0, 200, 255, 0.5);
+}
+
+.aisle-sign-name {
+  font-family: Impact, 'Arial Narrow Bold', sans-serif;
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-neon-yellow);
+  text-shadow: 0 0 12px rgba(255, 220, 0, 0.55), 0 0 30px rgba(255, 220, 0, 0.25);
+}
+
+.aisle-sign-count {
+  font-family: 'VT323', monospace;
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  color: #b9b0c8;
+}
+
+/* Shelf paddles — overlaid inside the unit, not floating off at the screen edge */
+.shelf-paddle {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 78px;
+  background: linear-gradient(180deg, rgba(10, 8, 18, 0.9), rgba(10, 8, 18, 0.7));
+  border: 2px solid #55456f;
+  color: #d6cbe8;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.15s, border-color 0.15s, color 0.15s;
+}
+.shelf-paddle:hover {
+  opacity: 1;
+  border-color: var(--color-neon-yellow);
+  color: var(--color-neon-yellow);
+}
+
+/* Aisle paging arrows */
+.aisle-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 92px;
+  background: rgba(12, 9, 20, 0.82);
+  border: 2px solid #4a3d63;
+  color: #cfc4e4;
+  cursor: pointer;
+  transition: all 0.15s;
+  backdrop-filter: blur(2px);
+}
+.aisle-arrow:hover:not(:disabled) {
+  border-color: var(--color-neon-yellow);
+  color: var(--color-neon-yellow);
+  box-shadow: 0 0 22px rgba(255, 220, 0, 0.25);
+}
+.aisle-arrow:disabled { opacity: 0.22; cursor: default; }
+
+/* ================================================================
+   STORE CHROME — search, filter readout, carpet
+   ================================================================ */
+
+.store-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(10, 8, 20, 0.9);
+  border: 2px solid #4a3d63;
+  border-radius: 3px;
+  padding: 5px 10px;
+  box-shadow: 0 6px 26px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.store-search:focus-within {
+  border-color: var(--color-neon-blue);
+  box-shadow: 0 6px 26px rgba(0, 0, 0, 0.7), 0 0 20px rgba(0, 255, 255, 0.2);
+}
+
+.store-search input {
+  width: 260px;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: #e6dff5;
+  font-family: 'VT323', monospace;
+  font-size: 20px;
+  letter-spacing: 0.06em;
+}
+.store-search input::placeholder { color: #6a6080; }
+
+.filter-hud {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(10, 8, 20, 0.88);
+  border: 2px solid #3a3350;
+  border-left: 4px solid var(--color-neon-blue);
+  padding: 6px 12px;
+  font-family: 'VT323', monospace;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 17px;
+  letter-spacing: 0.12em;
+  color: #00ff66;
+  text-shadow: 0 0 8px rgba(0, 255, 100, 0.45);
+  text-transform: uppercase;
+}
+
+.filter-clear {
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  color: #9a90b4;
+  background: transparent;
+  border: 1px solid #4a4165;
+  padding: 1px 8px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.filter-clear:hover { color: var(--color-neon-pink); border-color: var(--color-neon-pink); }
+
+/* Empty shelf state */
+.shelf-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  width: 100%;
+  text-align: center;
+  padding: 40px;
+  font-family: 'VT323', monospace;
+}
+.shelf-empty-title {
+  font-size: 30px;
+  letter-spacing: 0.12em;
+  color: var(--color-neon-pink);
+  text-shadow: 0 0 14px rgba(255, 0, 255, 0.4);
+}
+.shelf-empty-sub { font-size: 18px; color: #8d84a6; letter-spacing: 0.08em; max-width: 420px; }
+
+/* Bowling-alley carpet, the true mark of a 90s rental store */
+.store-carpet {
+  background-color: #120a1e;
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255, 0, 128, 0.09) 0 12px, transparent 12px 26px),
+    repeating-linear-gradient(-45deg, rgba(0, 200, 255, 0.07) 0 10px, transparent 10px 30px),
+    radial-gradient(ellipse at 50% 0%, rgba(255, 220, 0, 0.05), transparent 65%),
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='2' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.09'/%3E%3C/svg%3E");
+  background-size: 60px 60px, 44px 44px, 100% 100%, 180px 180px;
+  box-shadow: inset 0 30px 60px rgba(0, 0, 0, 0.85);
+}
+
+/* Fluorescent ceiling fixtures */
+.ceiling-light {
+  position: absolute;
+  top: 6px;
+  width: 190px;
+  height: 12px;
+  background: linear-gradient(180deg, #f6f4ff 0%, #b9c8ff 60%, #6a76b8 100%);
+  border-radius: 2px;
+  box-shadow:
+    0 0 14px rgba(200, 220, 255, 0.35),
+    0 0 40px -6px rgba(140, 170, 255, 0.14);
+  opacity: 0.4;
+  animation: fluoro 9s linear infinite;
+}
+.ceiling-light:nth-child(2) { animation-delay: -3s; }
+.ceiling-light:nth-child(3) { animation-delay: -6s; }
+
+@keyframes fluoro {
+  0%, 96%, 100% { opacity: 0.5; }
+  97% { opacity: 0.24; }
+  98% { opacity: 0.55; }
+  99% { opacity: 0.3; }
+}
+
+/* Store signage: taped-up printer paper */
+.wall-sign {
+  font-family: 'VT323', monospace;
+  padding: 6px 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+  position: relative;
+}
+.wall-sign::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-4deg);
+  width: 42px;
+  height: 14px;
+  background: rgba(226, 218, 190, 0.35);
+  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.25);
+}
+
+/* Keyboard hint bar */
+.key-hint {
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  color: #6f6688;
+}
+.key-hint kbd {
+  border: 1px solid #4a4165;
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  padding: 0 5px;
+  color: #b7aed0;
+  background: #1a1526;
+}
+
+@media (max-width: 900px) {
+  .store-search input { width: 150px; }
+  .aisle-sign-name { font-size: 22px; }
 }

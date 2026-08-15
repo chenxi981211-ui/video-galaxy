@@ -1,18 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { fetchObscureMovies } from '../../lib/tmdb';
 import { X } from 'lucide-react';
 import { motion } from 'framer-motion';
 
-export default function BargainBin({ isOpen, onClose, onSelectMovie }) {
+export default function BargainBin({ isOpen, decade = 'all', onClose, onSelectMovie }) {
   const [movieStyles, setMovieStyles] = useState([]);
   const [movies, setMovies] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Load movies when opened
+  // The bin respects the tracking knob too — dial in the 80s and you dig through 80s tapes.
+  const loadedDecade = useRef(null);
+
   useEffect(() => {
-    if (isOpen && movies.length === 0) {
+    if (isOpen && loadedDecade.current !== decade) {
+      loadedDecade.current = decade;
       setLoading(true);
-      fetchObscureMovies().then(data => {
+      fetchObscureMovies({ decade }).then(data => {
         setMovies(data);
         
         // Generate random positions for the "pile" effect
@@ -49,7 +52,14 @@ export default function BargainBin({ isOpen, onClose, onSelectMovie }) {
         setLoading(false);
       });
     }
-  }, [isOpen, movies.length]);
+  }, [isOpen, decade]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 

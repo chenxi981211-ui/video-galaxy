@@ -5,32 +5,56 @@
 ## Commands
 
 ```bash
-npm run dev      # http://localhost:5173
+npm run dev      # http://localhost:5199
 npm run build
 npm run lint
 ```
 
 ## Things worth knowing before editing
 
-- **Tailwind 4, no `tailwind.config.js`.** The theme (colors like `--color-neon-yellow`,
-  fonts, custom classes such as `texture-cardboard`, `shelf-back-panel`, `preserve-3d`)
-  is defined in `src/index.css`. Add design tokens there, not in a config file.
-- **Heavy 3D CSS.** Shelves and tapes rely on `preserve-3d`, `rotateX/Y`, and stacked
-  absolute layers. Changing `overflow`, `transform`, or `z-index` on a shelf container
-  will flatten the perspective — check the store visually after touching layout.
-- **`src/lib/tmdb.js` is the only place that talks to TMDB.** Add new endpoints there and
-  export a function; components never fetch directly.
-- **Gemini is optional by design.** `hasApiKey` gates live calls; `FALLBACK_RESPONSES` in
-  `src/lib/gemini.js` keeps the clerk in character without a key. Keep both paths working.
-- **The clerk's `**Title**` convention is load-bearing.** `SullenClerkChat.jsx` parses
-  those markers into buttons that search TMDB. Don't loosen that rule in the system prompt.
+- **Tailwind 4, no `tailwind.config.js`.** The theme (`--color-neon-*`, `--spine-w`,
+  `--spine-h`) and every physical-object style (shelves, spines, carpet, knob) live in
+  `src/index.css`. Add design tokens there.
+- **Tapes size themselves off the viewport.** `--spine-h: clamp(168px, 25vh, 290px)` keeps
+  two shelves on screen at any window height; `.shelf-row` derives its height from it.
+  Don't hardcode tape or row heights.
+- **A spine is not a rotated poster.** `VhsTape` renders a printed spine label (studio band,
+  vertical title via `writing-mode: vertical-rl`, catalogue number, barcode); `VhsCase` is
+  the box art, used for the hover preview (`variant="row"`) and the bargain bin.
+- **Filters are server-side.** The knob's decade/rating go into the TMDB query in
+  `src/lib/tmdb.js` (`discoverParams`), not into a client-side "hide the tape" pass. If you
+  add a filter, add it to the query — dimming non-matching tapes is what made the shelves
+  look empty before.
+- **`src/lib/tmdb.js` is the only place that talks to TMDB.** Add endpoints there and export
+  a function; components never fetch directly.
+- **Gemini is optional by design.** `hasApiKey` picks between the tool-calling agent and the
+  sim-mode intent parser in `src/lib/gemini.js`. Both must keep working — sim mode is what
+  most people will see. Both ground every recommendation in a real TMDB query.
+- **The clerk's `**Title**` convention is load-bearing.** `SullenClerkChat.jsx` parses those
+  markers into TMDB lookups. Don't loosen that rule in the system prompt.
 - **State is context + localStorage.** `WishlistContext` (key `cinevault-wishlist`) and
-  `SessionContext` (keys `rentalBasket_<id>`, `recommendedMovie_<id>`, cross-tab via the
-  `storage` event). No router — `App.jsx` switches pages with a `useState` string.
+  `SessionContext` (`rentalBasket_<id>`, `recommendedMovie_<id>`, cross-tab via the `storage`
+  event). No router — `App.jsx` switches pages with a `useState` string.
+
+## Gotchas already hit
+
+- **Don't wrap the shelf in `AnimatePresence mode="wait"`.** With frequent parent re-renders
+  the outgoing shelf never finished exiting, so search results never appeared. A keyed
+  `motion.div` alone gives the same slide-in.
+- **The knob commits through a functional update.** Two clicks in one tick would otherwise
+  both read the same stale prop and one step would be lost.
+- **`justify-content: center` clips overflow in a scroll container.** `.shelf-tapes` centres
+  a short row with `margin: 0 auto` instead.
+- **Tailwind `fixed` + `relative` on the same element** silently wins for `relative` and
+  parked the clerk's button in the top-left corner. Don't put both in one class list.
+- **The hover preview lives in a fixed layer** (`.tape-preview-layer` in `StoreFront`), not
+  inside the shelf — the shelf's `overflow-x: auto` would clip it.
 
 ## Known rough edges
 
-- TMDB key is hardcoded in `src/lib/tmdb.js` and duplicated in `tmdb-test.js`; should move
-  to `VITE_TMDB_API_KEY`.
+- TMDB key is hardcoded as a fallback in `src/lib/tmdb.js` and duplicated in `tmdb-test.js`.
+- `npm run lint` reports ~12 errors, all pre-existing patterns: several are a false-positive
+  "'motion' is defined but never used" (the rule misses JSX member expressions), the rest are
+  `setState` in effects in `SessionContext`/`BargainBin` and fast-refresh export warnings.
+- Group "friends" in `SessionContext` are mock data.
 - `test.txt` is a leftover scratch file.
-- Group "friends" in `SessionContext` are mock data, not real users.

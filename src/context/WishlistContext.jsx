@@ -29,6 +29,9 @@ export function WishlistProvider({ children }) {
         poster_path: movie.poster_path,
         overview: movie.overview,
         rating: movie.rating,
+        release_year: movie.release_year,
+        vote_average: movie.vote_average,
+        genre_names: movie.genre_names,
       }];
     });
   };

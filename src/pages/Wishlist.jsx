@@ -9,7 +9,13 @@ export default function Wishlist({ onNavigate }) {
   const [selectedMovie, setSelectedMovie] = useState(null);
 
   return (
-    <div className="min-h-screen bg-[#0a0503] text-white pb-16">
+    <div className="relative min-h-screen text-white pb-16" style={{ background: '#0d0a1a' }}>
+      {/* Same store interior as the shop floor, so this reads as the hold shelf behind the counter */}
+      <div className="absolute inset-0 store-brick-wall opacity-70 pointer-events-none" />
+      <div className="absolute bottom-0 left-0 right-0 h-[22%] store-carpet pointer-events-none" />
+      <div className="absolute inset-0 pointer-events-none" style={{
+        background: 'radial-gradient(ellipse 120% 50% at 50% 0%, rgba(100,40,180,0.18) 0%, transparent 70%)',
+      }} />
 
       {/* Header */}
       <div className="relative bg-[#1a0f0a] border-b-4 border-[#FFDC00]/30 shadow-[0_10px_50px_rgba(0,0,0,0.8)]">
@@ -35,7 +41,7 @@ export default function Wishlist({ onNavigate }) {
       </div>
 
       {/* Content */}
-      <div className="max-w-6xl mx-auto px-8 py-12">
+      <div className="relative max-w-6xl mx-auto px-8 py-12">
         {wishlist.length === 0 ? (
           /* Empty State */
           <motion.div
@@ -86,7 +92,7 @@ export default function Wishlist({ onNavigate }) {
                     <img
                       src={movie.poster_path}
                       alt={movie.title}
-                      className="absolute inset-0 w-full h-full object-cover mix-blend-multiply opacity-90"
+                      className="absolute inset-0 w-full h-full object-cover"
                     />
                   ) : (
                     <div className="absolute inset-0 bg-[#1a0f0a] flex items-center justify-center p-4">
@@ -99,10 +105,15 @@ export default function Wishlist({ onNavigate }) {
                   <div className="absolute inset-0 texture-satin pointer-events-none"></div>
 
                   {/* Title overlay at bottom */}
-                  <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-3 pt-10">
+                  <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-3 pt-10">
                     <h3 className="text-white font-black text-sm uppercase tracking-wider leading-tight drop-shadow-md">
                       {movie.title}
                     </h3>
+                    <div className="flex items-center gap-2 mt-1 text-[0.7rem] text-white/60 tracking-wider">
+                      {movie.release_year && <span>{movie.release_year}</span>}
+                      {movie.vote_average > 0 && <span className="text-[var(--color-neon-yellow)]">★ {movie.vote_average.toFixed(1)}</span>}
+                      {movie.rating && <span className="border border-white/30 px-1">{movie.rating}</span>}
+                    </div>
                   </div>
 
                   {/* Wishlist badge */}
@@ -118,8 +129,9 @@ export default function Wishlist({ onNavigate }) {
                     e.stopPropagation();
                     removeFromWishlist(movie.id);
                   }}
-                  className="absolute -top-2 -right-2 bg-red-600 text-white p-1.5 rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-200 hover:bg-red-500 hover:scale-110 z-10"
+                  className="absolute -top-2 -right-2 bg-red-600 text-white p-1.5 rounded-full shadow-lg opacity-60 group-hover:opacity-100 transition-all duration-200 hover:bg-red-500 hover:scale-110 z-10"
                   title="Remove from wishlist"
+                  aria-label={`Remove ${movie.title} from wishlist`}
                 >
                   <Trash2 size={14} />
                 </button>
