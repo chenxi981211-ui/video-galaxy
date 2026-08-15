@@ -33,8 +33,14 @@ npm run lint
 - **The clerk's `**Title**` convention is load-bearing.** `SullenClerkChat.jsx` parses those
   markers into TMDB lookups. Don't loosen that rule in the system prompt.
 - **State is context + localStorage.** `WishlistContext` (key `cinevault-wishlist`) and
-  `SessionContext` (`rentalBasket_<id>`, `recommendedMovie_<id>`, cross-tab via the `storage`
-  event). No router — `App.jsx` switches pages with a `useState` string.
+  `SessionContext` (one key per session: `cinevault-session-<sid>` holding members, basket,
+  votes, decision). No router — `App.jsx` switches pages with a `useState` string.
+- **Group sync uses `BroadcastChannel` first, `storage` events as fallback.** Every mutation
+  reads the fresh session state from localStorage before writing, so two tabs can't clobber
+  each other's basket. Each tab identifies itself with a `sessionStorage` id, so a reload
+  keeps the same person; the display name and avatar live in `localStorage` and follow the
+  browser. `SessionContext` is the source of truth — components read `groupBasket`, `votes`,
+  `members`, `decision`, `myVote`, and never touch localStorage themselves.
 
 ## Gotchas already hit
 

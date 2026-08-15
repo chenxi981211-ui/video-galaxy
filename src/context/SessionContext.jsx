@@ -1,177 +1,349 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 
 const SessionContext = createContext();
 
-// Mock users for compatibility testing
-const MOCK_FRIENDS = [
-  { name: 'Dave', genres: ['HORROR', 'SCI-FI'], avatar: 'D' },
-  { name: 'Sarah', genres: ['COMEDY', 'DRAMA'], avatar: 'S' },
-  { name: 'The Clerk', genres: ['CRIME', 'THRILLER'], avatar: 'C' }
-];
+/* ------------------------------------------------------------------ *
+ * Group rentals: real presence + voting, no backend.
+ *
+ * All state for a session `<sid>` lives under one localStorage key,
+ * `cinevault-session-<sid>`, so any tab that has that key gets the whole
+ * picture in one read. A BroadcastChannel per session pushes changes to
+ * every other tab in this browser instantly; localStorage's `storage` event
+ * covers older browsers as a fallback.
+ *
+ * "Shareable" here means: paste the URL in another tab (or another window)
+ * of the same browser and it joins. Truly cross-machine sharing needs a
+ * server; that's called out in the UI when a session is created.
+ * ------------------------------------------------------------------ */
+
+const AVATAR_POOL = ['🎬', '📼', '🍿', '🎥', '📽️', '🎞️', '🕶️', '👽', '🤖', '💀', '🦖', '🎃'];
+const NAME_KEY = 'cinevault-user-name';
+const AVATAR_KEY = 'cinevault-user-avatar';
+
+const uid = () => Math.random().toString(36).substring(2, 10);
+const shortId = () => Math.random().toString(36).substring(2, 8).toUpperCase();
+
+const storageKey = (sid) => `cinevault-session-${sid}`;
+const channelName = (sid) => `cinevault-session-${sid}`;
+
+const emptyState = () => ({
+  members: {},      // { memberId: { id, name, avatar, joinedAt, lastSeenAt } }
+  basket: [],       // [{ id, title, poster_path, ..., addedBy }]
+  votes: {},        // { memberId: movieId }
+  recommendedMovie: null,
+  decision: null,   // { movie, tally, remark, decidedAt }
+});
+
+function readState(sid) {
+  if (!sid) return emptyState();
+  try {
+    const raw = localStorage.getItem(storageKey(sid));
+    return raw ? { ...emptyState(), ...JSON.parse(raw) } : emptyState();
+  } catch {
+    return emptyState();
+  }
+}
+
+function writeState(sid, state) {
+  if (!sid) return;
+  localStorage.setItem(storageKey(sid), JSON.stringify(state));
+}
+
+function getSessionFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  return params.get('session');
+}
+
+function setSessionInUrl(sid) {
+  const url = new URL(window.location.href);
+  if (sid) url.searchParams.set('session', sid);
+  else url.searchParams.delete('session');
+  window.history.replaceState({}, '', url);
+}
 
 export function SessionProvider({ children }) {
   const [sessionId, setSessionId] = useState(null);
-  const [groupBasket, setGroupBasket] = useState([]);
-  const [recommendedMovie, setRecommendedMovie] = useState(null);
-  const [userProfile, setUserProfile] = useState({ 
-    name: 'You', 
-    genres: ['ACTION', 'SCI-FI'],
-    avatar: 'Y'
-  });
-  const [friends] = useState(MOCK_FRIENDS);
+  const [state, setState] = useState(emptyState);
 
-  // On mount, check URL for session ID
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const sid = params.get('session');
-    
-    if (sid) {
-      setSessionId(sid);
-      const storedBasket = localStorage.getItem(`rentalBasket_${sid}`);
-      if (storedBasket) {
-        try {
-          setGroupBasket(JSON.parse(storedBasket));
-        } catch (e) {
-          console.error("Failed to parse group basket", e);
-        }
-      }
-      
-      const storedRec = localStorage.getItem(`recommendedMovie_${sid}`);
-      if (storedRec) {
-        try {
-          setRecommendedMovie(JSON.parse(storedRec));
-        } catch (e) {
-          console.error("Failed to parse recommended movie", e);
-        }
-      }
-    }
+  // Stable identity for this tab; persisted so a reload doesn't create a new person
+  const [me] = useState(() => {
+    let id = sessionStorage.getItem('cinevault-me-id');
+    if (!id) { id = uid(); sessionStorage.setItem('cinevault-me-id', id); }
+    return { id };
+  });
+  const [myName, setMyNameState] = useState(() => localStorage.getItem(NAME_KEY) || '');
+  const [myAvatar, setMyAvatarState] = useState(
+    () => localStorage.getItem(AVATAR_KEY) || AVATAR_POOL[Math.floor(Math.random() * AVATAR_POOL.length)]
+  );
+
+  const setMyName = useCallback((name) => {
+    setMyNameState(name);
+    localStorage.setItem(NAME_KEY, name);
+  }, []);
+  const setMyAvatar = useCallback((avatar) => {
+    setMyAvatarState(avatar);
+    localStorage.setItem(AVATAR_KEY, avatar);
   }, []);
 
-  // Listen for storage changes from other tabs
-  useEffect(() => {
+  const channelRef = useRef(null);
+
+  /**
+   * Every mutation reads-modifies-writes the same key, then broadcasts. Reading
+   * fresh every time avoids the "two tabs both saw an old copy" race, which is
+   * the whole reason the previous localStorage-per-key layout couldn't hold a
+   * real member list.
+   */
+  const mutate = useCallback((fn) => {
     if (!sessionId) return;
-
-    const handleStorageChange = (e) => {
-      if (e.key === `rentalBasket_${sessionId}`) {
-        if (e.newValue) {
-          try {
-            setGroupBasket(JSON.parse(e.newValue));
-          } catch (err) {
-            console.error(err);
-          }
-        } else {
-          setGroupBasket([]);
-        }
-      } else if (e.key === `recommendedMovie_${sessionId}`) {
-        if (e.newValue) {
-          try {
-            setRecommendedMovie(JSON.parse(e.newValue));
-          } catch (err) {
-            console.error(err);
-          }
-        } else {
-          setRecommendedMovie(null);
-        }
-      }
-    };
-
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
+    const current = readState(sessionId);
+    const next = fn(current);
+    if (!next || next === current) return;
+    writeState(sessionId, next);
+    setState(next);
+    channelRef.current?.postMessage({ type: 'state', state: next });
   }, [sessionId]);
 
+  // Attach to a session: wire the channel, register as a member, listen for updates.
+  useEffect(() => {
+    if (!sessionId) return undefined;
+
+    const channel = 'BroadcastChannel' in window ? new BroadcastChannel(channelName(sessionId)) : null;
+    channelRef.current = channel;
+
+    const onMessage = (event) => {
+      if (event.data?.type === 'state' && event.data.state) {
+        setState(event.data.state);
+      } else if (event.data?.type === 'request-state') {
+        // A newly-joined tab just asked; reply with what we have.
+        const current = readState(sessionId);
+        channel?.postMessage({ type: 'state', state: current });
+      }
+    };
+    channel?.addEventListener('message', onMessage);
+
+    // Cross-browser fallback: some older browsers don't have BroadcastChannel
+    const onStorage = (e) => {
+      if (e.key === storageKey(sessionId) && e.newValue) {
+        try { setState(JSON.parse(e.newValue)); } catch { /* ignore */ }
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
+    // Seed our local copy from whatever's on disk, then ask peers for their fresh state
+    setState(readState(sessionId));
+    channel?.postMessage({ type: 'request-state' });
+
+    return () => {
+      channel?.removeEventListener('message', onMessage);
+      channel?.close();
+      window.removeEventListener('storage', onStorage);
+      channelRef.current = null;
+    };
+  }, [sessionId]);
+
+  // Join / heartbeat: keep this member in the roster as long as the tab is open.
+  useEffect(() => {
+    if (!sessionId || !myName) return undefined;
+
+    const register = () => mutate((s) => ({
+      ...s,
+      members: {
+        ...s.members,
+        [me.id]: {
+          id: me.id,
+          name: myName,
+          avatar: myAvatar,
+          joinedAt: s.members[me.id]?.joinedAt || Date.now(),
+          lastSeenAt: Date.now(),
+        },
+      },
+    }));
+    register();
+    const beat = setInterval(register, 15_000);
+
+    const onUnload = () => {
+      // Best-effort: mark the tab gone so other members see us leave.
+      const current = readState(sessionId);
+      const { [me.id]: _dropped, ...rest } = current.members || {};
+      const { [me.id]: _vote, ...restVotes } = current.votes || {};
+      writeState(sessionId, { ...current, members: rest, votes: restVotes });
+    };
+    window.addEventListener('beforeunload', onUnload);
+
+    return () => {
+      clearInterval(beat);
+      window.removeEventListener('beforeunload', onUnload);
+    };
+  }, [sessionId, myName, myAvatar, me.id, mutate]);
+
+  // Auto-join the session in the URL, but pause until we know who we are.
+  const [needsName, setNeedsName] = useState(false);
+  useEffect(() => {
+    const sid = getSessionFromUrl();
+    if (!sid) return;
+    setSessionId(sid);
+    if (!localStorage.getItem(NAME_KEY)) setNeedsName(true);
+  }, []);
+
   const createSession = useCallback(() => {
-    const newSid = Math.random().toString(36).substring(2, 8).toUpperCase();
-    const newUrl = new URL(window.location.href);
-    newUrl.searchParams.set('session', newSid);
-    window.history.pushState({}, '', newUrl);
-    setSessionId(newSid);
-    setGroupBasket([]);
-    setRecommendedMovie(null);
+    const sid = shortId();
+    setSessionInUrl(sid);
+    setSessionId(sid);
+    if (!localStorage.getItem(NAME_KEY)) setNeedsName(true);
   }, []);
 
   const leaveSession = useCallback(() => {
-    const newUrl = new URL(window.location.href);
-    newUrl.searchParams.delete('session');
-    window.history.pushState({}, '', newUrl);
+    if (sessionId) {
+      // Take ourselves off the roster before we disconnect
+      const current = readState(sessionId);
+      const { [me.id]: _m, ...rest } = current.members || {};
+      const { [me.id]: _v, ...restVotes } = current.votes || {};
+      writeState(sessionId, { ...current, members: rest, votes: restVotes });
+      channelRef.current?.postMessage({ type: 'state', state: { ...current, members: rest, votes: restVotes } });
+    }
+    setSessionInUrl(null);
     setSessionId(null);
-    setGroupBasket([]);
-  }, []);
+    setState(emptyState());
+    setNeedsName(false);
+  }, [sessionId, me.id]);
 
   const addToGroupBasket = useCallback((movie) => {
-    if (!sessionId) return;
-    
-    setGroupBasket((prev) => {
-      // Don't add duplicates
-      if (prev.some(m => m.id === movie.id)) return prev;
-      
-      const newBasket = [...prev, movie];
-      localStorage.setItem(`rentalBasket_${sessionId}`, JSON.stringify(newBasket));
-      
-      // Trigger a custom event for the current window since storage event only fires for OTHER windows
-      window.dispatchEvent(new StorageEvent('storage', {
-        key: `rentalBasket_${sessionId}`,
-        newValue: JSON.stringify(newBasket)
-      }));
-      
-      return newBasket;
+    mutate((s) => {
+      if (s.basket.some(m => m.id === movie.id)) return s;
+      return {
+        ...s,
+        basket: [...s.basket, {
+          id: movie.id,
+          title: movie.title,
+          poster_path: movie.poster_path,
+          release_year: movie.release_year,
+          vote_average: movie.vote_average,
+          overview: movie.overview,
+          rating: movie.rating,
+          addedBy: me.id,
+        }],
+      };
     });
-  }, [sessionId]);
-
-  const updateRecommendedMovie = useCallback((movie) => {
-    if (!sessionId) return;
-    
-    setRecommendedMovie(movie);
-    if (movie) {
-      localStorage.setItem(`recommendedMovie_${sessionId}`, JSON.stringify(movie));
-    } else {
-      localStorage.removeItem(`recommendedMovie_${sessionId}`);
-    }
-    
-    window.dispatchEvent(new StorageEvent('storage', {
-      key: `recommendedMovie_${sessionId}`,
-      newValue: movie ? JSON.stringify(movie) : null
-    }));
-  }, [sessionId]);
+  }, [mutate, me.id]);
 
   const removeFromGroupBasket = useCallback((movieId) => {
-    if (!sessionId) return;
-    
-    setGroupBasket((prev) => {
-      const newBasket = prev.filter(m => m.id !== movieId);
-      localStorage.setItem(`rentalBasket_${sessionId}`, JSON.stringify(newBasket));
-      
-      window.dispatchEvent(new StorageEvent('storage', {
-        key: `rentalBasket_${sessionId}`,
-        newValue: JSON.stringify(newBasket)
-      }));
-      
-      return newBasket;
+    mutate((s) => {
+      const votes = { ...s.votes };
+      // A vote for a tape that just left the basket doesn't count for anything
+      Object.keys(votes).forEach(k => { if (votes[k] === movieId) delete votes[k]; });
+      return { ...s, basket: s.basket.filter(m => m.id !== movieId), votes };
     });
-  }, [sessionId]);
-  
+  }, [mutate]);
+
   const clearGroupBasket = useCallback(() => {
-    if (!sessionId) return;
-    localStorage.removeItem(`rentalBasket_${sessionId}`);
-    setGroupBasket([]);
-    window.dispatchEvent(new StorageEvent('storage', {
-      key: `rentalBasket_${sessionId}`,
-      newValue: null
-    }));
-  }, [sessionId]);
+    mutate((s) => ({ ...s, basket: [], votes: {}, decision: null }));
+  }, [mutate]);
+
+  const castVote = useCallback((movieId) => {
+    mutate((s) => {
+      if (!s.basket.some(m => m.id === movieId)) return s;
+      // Voting for the same tape again unvotes it, so a member isn't stuck with a mispick
+      const current = s.votes[me.id];
+      const votes = { ...s.votes };
+      if (current === movieId) delete votes[me.id];
+      else votes[me.id] = movieId;
+      return { ...s, votes, decision: null };
+    });
+  }, [mutate, me.id]);
+
+  const finalizeDecision = useCallback(() => {
+    mutate((s) => {
+      if (!s.basket.length) return s;
+
+      const tally = {};
+      Object.values(s.votes).forEach(mid => { tally[mid] = (tally[mid] || 0) + 1; });
+
+      const memberCount = Math.max(1, Object.keys(s.members).length);
+      const voteCount = Object.keys(s.votes).length;
+
+      let winnerId;
+      let remark;
+
+      if (voteCount === 0) {
+        // Nobody voted — the clerk picks the most-liked tape by rating and sighs about it
+        const sorted = [...s.basket].sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0));
+        winnerId = sorted[0].id;
+        remark = "Nobody voted. *sigh* Fine, I'll pick. Take the one with the best rating and go home.";
+      } else {
+        const top = Object.entries(tally).sort((a, b) => b[1] - a[1]);
+        const [topId, topVotes] = top[0];
+        const tied = top.filter(([, v]) => v === topVotes);
+
+        if (tied.length > 1) {
+          // Break the tie with rating, not another random roll — the group can see why
+          winnerId = tied
+            .map(([mid]) => s.basket.find(m => m.id === Number(mid)))
+            .filter(Boolean)
+            .sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0))[0].id;
+          remark = `Split ${tied.length} ways. *rolls eyes* I broke the tie with the ratings. You're welcome.`;
+        } else {
+          winnerId = Number(topId);
+          const consensus = topVotes / memberCount;
+          if (consensus >= 0.9) remark = "Wow, an actual consensus. Try not to strain something agreeing.";
+          else if (consensus >= 0.6) remark = "Solid majority. Take it before someone changes their mind.";
+          else remark = "A plurality, not a mandate. Somebody's gonna be bitter. Not my problem.";
+        }
+      }
+
+      const winner = s.basket.find(m => m.id === Number(winnerId));
+      if (!winner) return s;
+
+      return {
+        ...s,
+        decision: {
+          movie: winner,
+          tally,
+          voteCount,
+          memberCount,
+          remark,
+          decidedAt: Date.now(),
+        },
+      };
+    });
+  }, [mutate]);
+
+  const clearDecision = useCallback(() => mutate((s) => ({ ...s, decision: null })), [mutate]);
+
+  const setRecommendedMovie = useCallback((movie) => {
+    mutate((s) => ({ ...s, recommendedMovie: movie || null }));
+  }, [mutate]);
+
+  const members = useMemo(() => Object.values(state.members || {}), [state.members]);
+  const myVote = state.votes?.[me.id] || null;
 
   return (
-    <SessionContext.Provider value={{ 
-      sessionId, 
-      groupBasket, 
-      userProfile,
-      friends,
-      createSession, 
+    <SessionContext.Provider value={{
+      sessionId,
+      me,
+      myName,
+      myAvatar,
+      setMyName,
+      setMyAvatar,
+      avatarPool: AVATAR_POOL,
+      needsName,
+      dismissNamePrompt: () => setNeedsName(false),
+
+      members,
+      groupBasket: state.basket || [],
+      votes: state.votes || {},
+      myVote,
+      decision: state.decision,
+      recommendedMovie: state.recommendedMovie,
+
+      createSession,
       leaveSession,
-      addToGroupBasket, 
+      addToGroupBasket,
       removeFromGroupBasket,
       clearGroupBasket,
-      setRecommendedMovie: updateRecommendedMovie,
-      recommendedMovie
+      castVote,
+      finalizeDecision,
+      clearDecision,
+      setRecommendedMovie,
     }}>
       {children}
     </SessionContext.Provider>
@@ -180,8 +352,6 @@ export function SessionProvider({ children }) {
 
 export function useSession() {
   const context = useContext(SessionContext);
-  if (!context) {
-    throw new Error('useSession must be used within a SessionProvider');
-  }
+  if (!context) throw new Error('useSession must be used within a SessionProvider');
   return context;
 }

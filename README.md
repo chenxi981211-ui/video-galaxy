@@ -12,6 +12,19 @@ Gary — a permanently unimpressed clerk — what to rent.
 - **TMDB API** for the entire catalog
 - **@google/generative-ai** (Gemini) for the clerk, with function calling over the catalog
 
+## Group rentals
+
+The **START GROUP RENTAL** button creates a session and drops the id in the URL. Anyone who
+opens that URL joins the same room — everyone picks a name and avatar on first visit, then
+sees each other in the live roster. Basket, votes and Gary's picks all sync in real time.
+
+Voting is per-person: tap **VOTE** on a tape in the basket to cast (or **✓ VOTED** to
+change your mind), then **DECIDE FOR US** picks the winner by tally. Ties break on rating.
+
+Sync is `BroadcastChannel` + `localStorage`, so it works instantly across tabs and windows
+of the same browser. Cross-device sharing needs a server, which this project doesn't have —
+send the URL and open it on the other end within the same browser session for a real demo.
+
 ## Getting started
 
 ```bash

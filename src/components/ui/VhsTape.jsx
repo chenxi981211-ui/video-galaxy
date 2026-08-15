@@ -135,6 +135,7 @@ export function VhsFace({ movie, onSelect, onHover, onHoverEnd }) {
   const colors = styleFor(movie);
   const wear = useWear(movie.id);
   const badge = badgeFor(movie);
+  const year = movie.release_year || '19XX';
 
   const handleEnter = (e) => onHover?.(movie, e.currentTarget.getBoundingClientRect());
 
@@ -148,18 +149,38 @@ export function VhsFace({ movie, onSelect, onHover, onHoverEnd }) {
         onFocus={handleEnter}
         onMouseLeave={() => onHoverEnd?.(movie)}
         onBlur={() => onHoverEnd?.(movie)}
-        aria-label={`${movie.title} (${movie.release_year || '19XX'}) — open details`}
+        aria-label={`${movie.title} (${year}) — open details`}
       >
-        {movie.poster_path ? (
-          <img src={movie.poster_path} alt="" loading="lazy" />
-        ) : (
-          <span className="face-noart">{movie.title}</span>
-        )}
-        <span className="face-grain" aria-hidden="true" />
-        <span className="face-satin" aria-hidden="true" />
+        {/* Cardboard slipcase — top and bottom flaps, glued spine down the right side */}
+        <span className="face-flap face-flap-top" aria-hidden="true" />
+        <span className="face-flap face-flap-bottom" aria-hidden="true" />
+        <span className="face-spine-strip" aria-hidden="true">
+          <i>{movie.title}</i>
+        </span>
+
+        {/* Cover art window — the printed poster the box is wrapped in */}
+        <span className="face-art">
+          {movie.poster_path ? (
+            <img src={movie.poster_path} alt="" loading="lazy" />
+          ) : (
+            <span className="face-noart">{movie.title}</span>
+          )}
+          <span className="face-grain" aria-hidden="true" />
+          <span className="face-satin" aria-hidden="true" />
+        </span>
+
+        {/* Printed title band across the bottom of the box */}
+        <span className="face-band">
+          <span className="face-band-title">{movie.title}</span>
+          <span className="face-band-meta">
+            <span>{year}</span>
+            <span className="face-band-cert">{movie.rating}</span>
+            <span className="face-band-cvhv">C.V.H.V</span>
+          </span>
+        </span>
+
         <span className="face-price" aria-hidden="true">$1.99<br /><i>2-DAY</i></span>
         {badge && <span className={`face-badge tape-badge-${badge.key}`}>{badge.long}</span>}
-        <span className="face-title">{movie.title}</span>
       </button>
       <span className="face-stand" aria-hidden="true" />
     </div>

@@ -1,73 +1,78 @@
-import React, { useState, useMemo } from 'react';
-import { useSession } from '../../context/SessionContext';
-import { Users, Copy, X, Trash2, Cpu, Check, Activity, Film } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Users, Copy, X, Trash2, Check, Film, LogOut, Info } from 'lucide-react';
+import { useSession } from '../../context/SessionContext';
 
+/**
+ * Group rentals panel.
+ *
+ * The Session context handles real-time sync across tabs; this component
+ * is a view + a few actions on top of it. The flow is:
+ *
+ *   [not in a session]  START GROUP RENTAL  ->  new session id in the URL
+ *   [need a name]       naming card         ->  join the room as yourself
+ *   [in a session]      share link, live members, basket, vote, decide
+ */
 export default function GroupRentalBasket({ onSelectMovie }) {
-  const { sessionId, groupBasket, recommendedMovie, userProfile, friends, createSession, leaveSession, removeFromGroupBasket, clearGroupBasket } = useSession();
-  const [copied, setCopied] = useState(false);
-  const [decision, setDecision] = useState(null);
+  const {
+    sessionId,
+    me,
+    myName,
+    myAvatar,
+    setMyName,
+    setMyAvatar,
+    avatarPool,
+    needsName,
+    dismissNamePrompt,
+    members,
+    groupBasket,
+    votes,
+    myVote,
+    decision,
+    recommendedMovie,
+    createSession,
+    leaveSession,
+    removeFromGroupBasket,
+    clearGroupBasket,
+    castVote,
+    finalizeDecision,
+    clearDecision,
+  } = useSession();
+
   const [isOpen, setIsOpen] = useState(false);
-  const [isDeciding, setIsDeciding] = useState(false);
-  const [compatibilityScore, setCompatibilityScore] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const [nameDraft, setNameDraft] = useState(myName || '');
 
-  const handleCopyLink = () => {
-    const url = window.location.href;
-    navigator.clipboard.writeText(url);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  useEffect(() => { setNameDraft(myName || ''); }, [myName]);
+
+  // Pop the panel open the first time we land in a fresh session
+  useEffect(() => { if (sessionId) setIsOpen(true); }, [sessionId]);
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch { /* clipboard was denied */ }
   };
 
-  const heatmapData = useMemo(() => {
-    if (!sessionId) return [];
-    const allMemberGenres = [userProfile.genres, ...friends.map(f => f.genres)].flat();
-    const counts = allMemberGenres.reduce((acc, g) => {
-      acc[g] = (acc[g] || 0) + 1;
-      return acc;
-    }, {});
-    
-    return Object.entries(counts)
-      .map(([genre, count]) => ({ 
-        genre, 
-        percentage: Math.min(100, (count / (friends.length + 1)) * 100) 
-      }))
-      .sort((a, b) => b.percentage - a.percentage);
-  }, [sessionId, userProfile, friends]);
+  const tally = Object.values(votes).reduce((acc, mid) => {
+    acc[mid] = (acc[mid] || 0) + 1;
+    return acc;
+  }, {});
 
-  const runClerksChoice = () => {
-    if (groupBasket.length === 0) return;
-    
-    setIsDeciding(true);
-    setDecision(null);
-
-    setTimeout(() => {
-      // Step 1: Calculate compatibility
-      const avgComp = Math.floor(Math.random() * 40) + 50; // Random mock score between 50-90
-      setCompatibilityScore(avgComp);
-
-      let chosenMovie;
-      let remark;
-
-      if (avgComp > 80) {
-        // High compatibility: Pick top match based on popularity/rating
-        chosenMovie = [...groupBasket].sort((a, b) => b.vote_average - a.vote_average)[0];
-        remark = "Wow, you actually agree on something? Fine. Here's your 'perfect' match. Enjoy your boring consensus.";
-      } else {
-        // Low compatibility: Sullen Clerk Wildcard!
-        // We'll pick a movie that bridges genres or just a random 'challenging' one
-        chosenMovie = groupBasket[Math.floor(Math.random() * groupBasket.length)];
-        remark = "You guys are a disaster. Since you can't agree, I'm forcing this Wildcard on you. It's got something for everyone, or nobody. I don't care.";
-      }
-
-      setDecision({ movie: chosenMovie, remark });
-      setIsDeciding(false);
-    }, 3000);
+  const submitName = () => {
+    const clean = nameDraft.trim().slice(0, 20);
+    if (!clean) return;
+    setMyName(clean);
+    dismissNamePrompt();
   };
 
+  /* -------- Not in a session: single call-to-action -------- */
   if (!sessionId) {
     return (
       <div className="fixed top-6 right-6 z-50">
-        <button 
+        <button
           onClick={createSession}
           className="flex items-center gap-2 bg-[#ffdc00] text-black px-4 py-2 font-black rounded-sm shadow-[0_4px_15px_rgba(255,220,0,0.5)] hover:scale-105 transition-transform"
           style={{ fontFamily: "'VT323', monospace", fontSize: '1.25rem' }}
@@ -80,225 +85,304 @@ export default function GroupRentalBasket({ onSelectMovie }) {
   }
 
   return (
-    <div className="fixed top-6 right-6 z-50 flex flex-col items-end pointer-events-none">
-      
-      <button 
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-3 bg-[#ff0055] text-white px-5 py-3 font-black rounded-sm shadow-[0_4px_20px_rgba(255,0,85,0.6)] pointer-events-auto hover:bg-[#cc0044] transition-colors border-2 border-white"
-        style={{ fontFamily: "'VT323', monospace", fontSize: '1.5rem' }}
-      >
-        <Users size={24} />
-        GROUP BASKET ({groupBasket.length})
-      </button>
-
+    <>
+      {/* Full-screen naming card the first time you join a session */}
       <AnimatePresence>
-        {isOpen && (
-          <motion.div 
-            initial={{ opacity: 0, y: -20, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -20, scale: 0.95 }}
-            className="mt-4 w-96 bg-[#1a1228] border-2 border-[#ff0055] shadow-[0_10px_40px_rgba(0,0,0,0.8)] pointer-events-auto flex flex-col max-h-[85vh] rounded-sm overflow-hidden"
+        {needsName && (
+          <motion.div
+            className="fixed inset-0 z-[300] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
           >
-            <div className="bg-[#ff0055] p-3 text-white flex flex-shrink-0 justify-between items-center border-b-2 border-white">
-              <h3 className="font-black tracking-widest text-xl flex items-center gap-2" style={{ fontFamily: "Comic Sans MS, cursive" }}>
-                <Users size={18} /> SESSION: {sessionId}
-              </h3>
-              <button onClick={() => setIsOpen(false)} className="hover:text-black transition-colors"><X size={20} /></button>
-            </div>
-
-            <div className="p-3 bg-black/40 flex-shrink-0 border-b border-[#333] flex items-center justify-between">
-              <div className="flex gap-2">
-                {[userProfile, ...friends].map(u => (
-                  <div key={u.name} className="w-8 h-8 rounded-full bg-[#333] border border-[#ff0055] flex items-center justify-center text-xs font-bold text-white shadow-inner" title={u.name}>
-                    {u.avatar}
-                  </div>
-                ))}
+            <motion.div
+              initial={{ y: 20, scale: 0.95 }} animate={{ y: 0, scale: 1 }}
+              className="bg-[#1a1228] border-2 border-[var(--color-neon-pink)] shadow-[0_20px_60px_rgba(0,0,0,0.9)] w-full max-w-md p-6"
+            >
+              <div className="flex items-center gap-3 mb-1">
+                <Users size={22} className="text-[var(--color-neon-pink)]" />
+                <h2 className="text-2xl font-black text-white tracking-widest" style={{ fontFamily: "'VT323', monospace" }}>
+                  JOIN THE GROUP RENTAL
+                </h2>
               </div>
-              <button 
-                onClick={handleCopyLink}
-                className={`flex items-center gap-1 px-3 py-1.5 text-xs font-bold rounded ${copied ? 'bg-green-500 text-white' : 'bg-gray-800 text-white hover:bg-gray-700'}`}
-              >
-                {copied ? <Check size={14} /> : <Copy size={14} />}
-                {copied ? 'COPIED!' : 'INVITE'}
-              </button>
-            </div>
+              <p className="text-sm text-white/60 mb-5 leading-relaxed" style={{ fontFamily: "'VT323', monospace" }}>
+                Session <span className="text-[var(--color-neon-yellow)] font-black">{sessionId}</span>.
+                Pick a name and an avatar — everyone else in the room will see it.
+              </p>
 
-            <div className="flex-1 min-h-0 overflow-y-auto custom-scroll bg-[#0d0914] flex flex-col">
-              <div className="p-4 bg-black/20 border-b border-[#333] flex-shrink-0">
-              <h4 className="text-[0.65rem] font-black text-[#ffdc00] uppercase tracking-widest mb-3 flex items-center gap-2">
-                <Activity size={12} /> COMPATIBILITY HEATMAP
-              </h4>
-              <div className="space-y-2">
-                {heatmapData.map(item => (
-                  <div key={item.genre} className="flex items-center gap-3">
-                    <span className="text-[0.6rem] font-bold text-gray-400 w-16 truncate">{item.genre}</span>
-                    <div className="flex-1 h-2 bg-black rounded-full overflow-hidden">
-                      <motion.div 
-                        initial={{ width: 0 }}
-                        animate={{ width: `${item.percentage}%` }}
-                        className="h-full bg-gradient-to-r from-[#ff0055] to-[#ffdc00]"
-                      />
-                    </div>
-                    <span className="text-[0.6rem] font-bold text-gray-500 w-6">{Math.round(item.percentage)}%</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+              <label className="block text-[0.65rem] font-black uppercase tracking-widest text-white/50 mb-1">YOUR NAME</label>
+              <input
+                autoFocus
+                value={nameDraft}
+                onChange={(e) => setNameDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') submitName(); }}
+                maxLength={20}
+                placeholder="e.g. Riley"
+                className="w-full bg-[#0d0914] text-white text-lg px-3 py-2 border-2 border-[#333] focus:outline-none focus:border-[var(--color-neon-blue)] mb-4"
+                style={{ fontFamily: "'VT323', monospace" }}
+              />
 
-            
-            {recommendedMovie && (
-              <div className="mx-4 mt-2 mb-2 p-3 bg-gradient-to-br from-[#1a1a2e] to-[#0d0914] border-2 border-[var(--color-neon-yellow)] rounded-sm relative overflow-hidden group/rec shadow-[0_0_20px_rgba(255,255,0,0.15)] flex-shrink-0">
-                <div className="absolute top-0 right-0 bg-[var(--color-neon-yellow)] text-black text-[0.5rem] font-black px-1.5 py-0.5 uppercase tracking-tighter flex items-center gap-1">
-                  <img src="/gary-avatar.png" alt="" className="w-2 h-2 rounded-full" /> GARY'S RECOMMENDATION
-                </div>
-                <div className="flex gap-3">
-                  {recommendedMovie.poster_path ? (
-                    <img src={recommendedMovie.poster_path} alt={recommendedMovie.title} className="w-12 h-18 object-cover border border-[var(--color-neon-yellow)]/30 shadow-md" />
-                  ) : (
-                    <div className="w-12 h-18 bg-[#222] flex items-center justify-center text-[0.5rem] text-center p-1 border border-[#333]">NO ART</div>
-                  )}
-                  <div className="flex-1 flex flex-col justify-center">
-                    <p className="text-sm font-black text-[var(--color-neon-yellow)] leading-tight uppercase tracking-wide group-hover/rec:text-white transition-colors">{recommendedMovie.title}</p>
-                    <p className="text-[0.6rem] text-gray-400 mt-0.5">{recommendedMovie.release_year || '199X'} • Gary's Choice</p>
-                    <button 
-                      onClick={() => onSelectMovie(recommendedMovie)}
-                      className="mt-2 text-[0.6rem] font-bold text-[#00ffff] hover:text-white flex items-center gap-1 uppercase tracking-widest transition-colors w-fit border-b border-[#00ffff]/30 hover:border-white"
-                    >
-                      <Film size={10} /> View Details
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-
-            <div className="p-4 flex-1">
-
-              {groupBasket.length === 0 ? (
-                <p className="text-center text-gray-500 font-serif italic py-8">
-                  Basket is empty. Browse the aisles and toss some tapes in!
-                </p>
-              ) : (
-                <ul className="space-y-3">
-                  {groupBasket.map((movie) => (
-                    <li key={movie.id} className="flex gap-3 bg-[#111] p-2 border border-[#333] rounded hover:border-[#555] group relative transition-colors">
-                      {movie.poster_path ? (
-                        <img src={movie.poster_path} alt={movie.title} className="w-10 h-14 object-cover border border-[#222]" />
-                      ) : (
-                        <div className="w-10 h-14 bg-[#222] flex items-center justify-center text-[0.5rem] text-center p-1 border border-[#333]">NO ART</div>
-                      )}
-                      <div className="flex-1 flex flex-col justify-center overflow-hidden">
-                        <p className="text-sm font-bold text-white truncate">{movie.title}</p>
-                        <p className="text-[0.6rem] text-gray-400">{movie.release_year || 'Unknown'}</p>
-                      </div>
-                      <button 
-                        onClick={() => removeFromGroupBasket(movie.id)}
-                        className="absolute top-1/2 -translate-y-1/2 right-2 text-red-500 opacity-0 group-hover:opacity-100 transition-opacity hover:text-red-400 p-1"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            </div>
-
-            <div className="p-4 bg-[#1a1228] border-t-2 border-[#ff0055] flex-shrink-0 flex flex-col gap-3 relative">
-              <AnimatePresence>
-                {decision && (
-                  <motion.div 
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    className="absolute inset-0 z-50 bg-[#1a1228] p-4 flex flex-col"
+              <label className="block text-[0.65rem] font-black uppercase tracking-widest text-white/50 mb-2">PICK AN AVATAR</label>
+              <div className="flex flex-wrap gap-2 mb-6">
+                {avatarPool.map(a => (
+                  <button
+                    key={a}
+                    onClick={() => setMyAvatar(a)}
+                    className={`w-9 h-9 rounded-full flex items-center justify-center text-lg border-2 transition-all ${a === myAvatar ? 'border-[var(--color-neon-pink)] bg-[#2a0f22] scale-110' : 'border-[#333] hover:border-[#666]'}`}
                   >
-                    <div className="flex-1 flex flex-col items-center justify-center">
-                      <div className="relative w-full h-32 bg-[#4a3525] rounded-sm mb-4 shadow-inner border shadow-black/50 flex items-center overflow-hidden">
-                        <div className="absolute inset-0 wood-texture opacity-30" />
-                        <motion.div 
-                          initial={{ x: -300 }}
-                          animate={{ x: 100 }}
-                          transition={{ type: "spring", damping: 12, stiffness: 100, delay: 0.2 }}
-                          className="w-20 h-28 bg-black flex-shrink-0 cursor-pointer shadow-2xl relative preserve-3d group"
-                          onClick={() => onSelectMovie(decision.movie)}
-                        >
-                           {decision.movie.poster_path ? (
-                             <img src={decision.movie.poster_path} alt={decision.movie.title} className="w-full h-full object-cover border border-white/20" />
-                           ) : (
-                             <div className="w-full h-full flex items-center justify-center text-[0.5rem] text-center p-1 font-bold text-white">GENERIC TAPE</div>
-                           )}
-                           <div className="absolute -top-1 -right-1 bg-[#ffdc00] text-black text-[0.5rem] font-bold px-1 rounded shadow-sm">PICKS</div>
-                           <div className="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                             <Film size={20} className="text-white drop-shadow-lg" />
-                           </div>
-                        </motion.div>
-                        <div className="absolute left-4 flex flex-col">
-                           <span className="text-[var(--color-neon-pink)] font-black text-xs tracking-tighter">CLERK'S PICK</span>
-                           <span className="text-white font-bold text-sm leading-tight max-w-[80px]">{decision.movie.title}</span>
-                           <span className="text-white/40 text-[0.5rem] mt-1 font-mono">COMPATIBILITY: {compatibilityScore}%</span>
-                        </div>
-                      </div>
-                      
-                      <div className="bg-black/50 p-3 border-l-4 border-[#ff0055] font-serif italic text-sm text-gray-300 leading-relaxed relative overflow-hidden">
-                        <div className="absolute top-0 right-0 w-8 h-8 opacity-10"><Users /></div>
-                        "{decision.remark}"
-                      </div>
-                    </div>
-                    
-                    <button 
-                      onClick={() => setDecision(null)}
-                      className="mt-4 w-full py-2 bg-transparent border border-gray-600 text-gray-500 text-[0.65rem] font-black uppercase tracking-widest hover:text-white hover:border-white transition-colors"
-                    >
-                      RETURN TO BASKET
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {!decision && (
-                <button 
-                  onClick={runClerksChoice}
-                  disabled={groupBasket.length === 0 || isDeciding}
-                  className={`w-full py-4 flex flex-col items-center justify-center border-2 transition-all ${groupBasket.length === 0 ? 'bg-gray-800 text-gray-500 border-gray-700 cursor-not-allowed' : isDeciding ? 'bg-[#ffdc00] text-black border-white' : 'bg-[#00ffcc] text-black border-white hover:bg-white hover:text-[#00ffcc] shadow-[0_0_15px_rgba(0,255,204,0.3)]'}`}
-                  style={{ fontFamily: "'VT323', monospace" }}
-                >
-                  {isDeciding ? (
-                     <>
-                       <div className="flex items-center gap-2 mb-1">
-                         <Cpu size={24} className="animate-spin" />
-                         <span className="text-2xl font-black">ANALYZING TASTE...</span>
-                       </div>
-                       <span className="text-xs uppercase tracking-[0.2em] animate-pulse">Scanning watchlists & genres</span>
-                     </>
-                  ) : (
-                    <>
-                      <span className="text-2xl font-black tracking-widest">DECIDE FOR US!</span>
-                      <span className="text-[0.6rem] uppercase tracking-[0.2em] mt-0.5 opacity-70">Sullen Clerk Algorithm v1.0</span>
-                    </>
-                  )}
-                </button>
-              )}
-
-              <div className="flex justify-between items-center mt-2 px-1">
-                 <button 
-                    onClick={clearGroupBasket}
-                    disabled={groupBasket.length === 0}
-                    className="text-[0.65rem] font-black uppercase text-gray-500 hover:text-red-400 disabled:opacity-20 transition-colors"
-                 >
-                   EMPTY BASKET
-                 </button>
-                 <button 
-                    onClick={leaveSession}
-                    className="text-[0.65rem] font-black uppercase text-gray-500 hover:text-white transition-colors"
-                 >
-                   LEAVE SESSION
-                 </button>
+                    {a}
+                  </button>
+                ))}
               </div>
-            </div>
+
+              <div className="flex gap-2">
+                <button
+                  onClick={submitName}
+                  disabled={!nameDraft.trim()}
+                  className="flex-1 py-3 bg-[var(--color-neon-pink)] text-white font-black tracking-widest hover:bg-white hover:text-[var(--color-neon-pink)] transition-colors disabled:opacity-40"
+                  style={{ fontFamily: "'VT323', monospace", fontSize: '1.1rem' }}
+                >
+                  JOIN
+                </button>
+                <button
+                  onClick={leaveSession}
+                  className="px-4 py-3 text-white/60 hover:text-white text-sm font-black tracking-widest"
+                >
+                  CANCEL
+                </button>
+              </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+
+      <div className="fixed top-6 right-6 z-50 flex flex-col items-end pointer-events-none">
+        <button
+          onClick={() => setIsOpen(v => !v)}
+          className="flex items-center gap-3 bg-[#ff0055] text-white px-5 py-3 font-black rounded-sm shadow-[0_4px_20px_rgba(255,0,85,0.6)] pointer-events-auto hover:bg-[#cc0044] transition-colors border-2 border-white"
+          style={{ fontFamily: "'VT323', monospace", fontSize: '1.35rem' }}
+        >
+          <Users size={22} />
+          GROUP · {members.length} · {groupBasket.length}
+        </button>
+
+        <AnimatePresence>
+          {isOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: -20, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -20, scale: 0.95 }}
+              className="mt-4 w-[380px] max-w-[92vw] bg-[#1a1228] border-2 border-[#ff0055] shadow-[0_10px_40px_rgba(0,0,0,0.85)] pointer-events-auto flex flex-col max-h-[85vh] rounded-sm overflow-hidden"
+            >
+              {/* Header */}
+              <div className="bg-[#ff0055] p-3 text-white flex flex-shrink-0 justify-between items-center border-b-2 border-white">
+                <h3 className="font-black tracking-widest text-lg flex items-center gap-2" style={{ fontFamily: "'VT323', monospace" }}>
+                  <Users size={16} /> SESSION {sessionId}
+                </h3>
+                <button onClick={() => setIsOpen(false)} className="hover:text-black transition-colors" aria-label="Close"><X size={18} /></button>
+              </div>
+
+              {/* Share bar */}
+              <div className="p-3 bg-black/50 flex-shrink-0 border-b border-[#333] flex items-center gap-2">
+                <div className="flex-1 min-w-0 text-[0.7rem] text-white/70 font-mono truncate" title={window.location.href}>
+                  {window.location.href.replace(/^https?:\/\//, '')}
+                </div>
+                <button
+                  onClick={copyLink}
+                  className={`flex items-center gap-1 px-3 py-1.5 text-xs font-black rounded whitespace-nowrap ${copied ? 'bg-green-500 text-white' : 'bg-[#ffdc00] text-black hover:bg-white'}`}
+                  style={{ fontFamily: "'VT323', monospace" }}
+                >
+                  {copied ? <><Check size={12} /> COPIED</> : <><Copy size={12} /> INVITE</>}
+                </button>
+              </div>
+
+              {/* Sync scope note — the honest limitation */}
+              <div className="px-3 py-2 bg-[#221031] border-b border-[#3a2540] flex items-start gap-2 text-[0.65rem] text-white/60 leading-snug" style={{ fontFamily: "'VT323', monospace" }}>
+                <Info size={12} className="flex-shrink-0 mt-0.5 text-[var(--color-neon-blue)]" />
+                <span>Sharing is live between tabs in this browser. No server, so cross-device sharing needs one of you to send the URL.</span>
+              </div>
+
+              {/* Live member roster */}
+              <div className="p-3 bg-black/30 flex-shrink-0 border-b border-[#333]">
+                <h4 className="text-[0.6rem] font-black text-white/50 uppercase tracking-widest mb-2">
+                  IN THE ROOM ({members.length})
+                </h4>
+                <div className="flex flex-wrap gap-2">
+                  {members.length === 0 ? (
+                    <div className="text-xs text-white/40 italic">Nobody's here yet.</div>
+                  ) : members.map(m => {
+                    const isMe = m.id === me.id;
+                    return (
+                      <div
+                        key={m.id}
+                        className={`flex items-center gap-1.5 px-2 py-1 rounded-full text-xs border ${isMe ? 'bg-[var(--color-neon-pink)]/20 border-[var(--color-neon-pink)] text-white' : 'bg-black/40 border-[#3a3550] text-white/80'}`}
+                        title={isMe ? `${m.name} (you)` : m.name}
+                      >
+                        <span className="text-base leading-none">{m.avatar}</span>
+                        <span className="font-bold" style={{ fontFamily: "'VT323', monospace" }}>{m.name}{isMe && ' (you)'}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto custom-scroll bg-[#0d0914]">
+                {/* Gary's rec if there is one */}
+                {recommendedMovie && (
+                  <div className="mx-3 mt-3 mb-2 p-2.5 bg-gradient-to-br from-[#1a1a2e] to-[#0d0914] border border-[var(--color-neon-yellow)] rounded-sm flex gap-3">
+                    {recommendedMovie.poster_path ? (
+                      <img src={recommendedMovie.poster_path} alt="" className="w-10 h-14 object-cover" />
+                    ) : (
+                      <div className="w-10 h-14 bg-[#222]" />
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[0.6rem] font-black uppercase tracking-widest text-[var(--color-neon-yellow)]">GARY SUGGESTS</div>
+                      <div className="text-sm font-black text-white truncate">{recommendedMovie.title}</div>
+                      <button
+                        onClick={() => onSelectMovie(recommendedMovie)}
+                        className="text-[0.65rem] text-[var(--color-neon-blue)] hover:text-white uppercase tracking-widest font-bold flex items-center gap-1 mt-1"
+                      >
+                        <Film size={10} /> View
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Basket with voting */}
+                <div className="p-3">
+                  <h4 className="text-[0.6rem] font-black text-white/50 uppercase tracking-widest mb-2">
+                    THE BASKET ({groupBasket.length})
+                  </h4>
+                  {groupBasket.length === 0 ? (
+                    <p className="text-center text-white/40 italic py-6 text-sm">
+                      Basket is empty. Browse the aisles and toss some tapes in.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {groupBasket.map(movie => {
+                        const votesForThis = tally[movie.id] || 0;
+                        const iVoted = myVote === movie.id;
+                        return (
+                          <li
+                            key={movie.id}
+                            className={`flex gap-2 p-2 border rounded transition-colors ${iVoted ? 'border-[var(--color-neon-pink)] bg-[#2a0f22]' : 'border-[#333] bg-[#111] hover:border-[#555]'}`}
+                          >
+                            <button
+                              onClick={() => onSelectMovie(movie)}
+                              className="flex-shrink-0"
+                              aria-label={`View ${movie.title}`}
+                            >
+                              {movie.poster_path ? (
+                                <img src={movie.poster_path} alt="" className="w-10 h-14 object-cover border border-[#222]" />
+                              ) : (
+                                <div className="w-10 h-14 bg-[#222] flex items-center justify-center text-[0.5rem] text-center p-1 border border-[#333]">NO ART</div>
+                              )}
+                            </button>
+                            <div className="flex-1 min-w-0 flex flex-col justify-center">
+                              <div className="text-sm font-bold text-white truncate">{movie.title}</div>
+                              <div className="text-[0.65rem] text-white/50 flex items-center gap-2">
+                                <span>{movie.release_year || '—'}</span>
+                                {votesForThis > 0 && (
+                                  <span className="text-[var(--color-neon-yellow)] font-black">
+                                    {votesForThis} vote{votesForThis === 1 ? '' : 's'}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex flex-col items-end justify-center gap-1">
+                              <button
+                                onClick={() => castVote(movie.id)}
+                                className={`text-[0.65rem] font-black px-2 py-1 border transition-colors ${iVoted ? 'bg-[var(--color-neon-pink)] text-white border-[var(--color-neon-pink)]' : 'text-white/60 border-[#3a3550] hover:text-white hover:border-white'}`}
+                                style={{ fontFamily: "'VT323', monospace" }}
+                              >
+                                {iVoted ? '✓ VOTED' : 'VOTE'}
+                              </button>
+                              <button
+                                onClick={() => removeFromGroupBasket(movie.id)}
+                                className="text-red-500/70 hover:text-red-400 p-0.5"
+                                aria-label={`Remove ${movie.title}`}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              </div>
+
+              {/* Decision panel */}
+              <div className="p-3 bg-[#1a1228] border-t-2 border-[#ff0055] flex-shrink-0 flex flex-col gap-2 relative">
+                <AnimatePresence>
+                  {decision && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="absolute inset-0 z-40 bg-[#1a1228] p-4 flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="text-[0.6rem] font-black text-[var(--color-neon-yellow)] uppercase tracking-widest mb-1">CLERK'S FINAL SAY</div>
+                        <div className="flex gap-3 mb-3">
+                          <button onClick={() => onSelectMovie(decision.movie)} className="flex-shrink-0">
+                            {decision.movie.poster_path ? (
+                              <img src={decision.movie.poster_path} alt="" className="w-14 h-20 object-cover border-2 border-[var(--color-neon-yellow)]" />
+                            ) : (
+                              <div className="w-14 h-20 bg-[#222]" />
+                            )}
+                          </button>
+                          <div className="flex-1 min-w-0 flex flex-col justify-center">
+                            <div className="text-lg font-black text-white leading-tight">{decision.movie.title}</div>
+                            <div className="text-[0.65rem] text-white/60 mt-0.5">
+                              {decision.voteCount} of {decision.memberCount} voted
+                            </div>
+                          </div>
+                        </div>
+                        <div className="bg-black/50 p-2.5 border-l-4 border-[#ff0055] font-serif italic text-xs text-gray-300 leading-relaxed">
+                          "{decision.remark}"
+                        </div>
+                      </div>
+                      <button
+                        onClick={clearDecision}
+                        className="mt-3 w-full py-1.5 bg-transparent border border-gray-600 text-gray-400 text-[0.65rem] font-black uppercase tracking-widest hover:text-white hover:border-white transition-colors"
+                      >
+                        BACK TO VOTING
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {!decision && (
+                  <button
+                    onClick={finalizeDecision}
+                    disabled={groupBasket.length === 0}
+                    className={`w-full py-3 border-2 transition-all font-black tracking-widest ${groupBasket.length === 0 ? 'bg-gray-800 text-gray-500 border-gray-700 cursor-not-allowed' : 'bg-[#00ffcc] text-black border-white hover:bg-white hover:text-[#00ffcc] shadow-[0_0_15px_rgba(0,255,204,0.3)]'}`}
+                    style={{ fontFamily: "'VT323', monospace", fontSize: '1.2rem' }}
+                  >
+                    DECIDE FOR US
+                  </button>
+                )}
+
+                <div className="flex justify-between items-center px-1">
+                  <button
+                    onClick={clearGroupBasket}
+                    disabled={groupBasket.length === 0}
+                    className="text-[0.65rem] font-black uppercase text-gray-500 hover:text-red-400 disabled:opacity-20 transition-colors"
+                  >
+                    EMPTY BASKET
+                  </button>
+                  <button
+                    onClick={leaveSession}
+                    className="text-[0.65rem] font-black uppercase text-gray-500 hover:text-white transition-colors flex items-center gap-1"
+                  >
+                    <LogOut size={10} /> LEAVE
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </>
   );
 }

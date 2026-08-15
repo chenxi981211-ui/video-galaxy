@@ -10,13 +10,6 @@ import GroupRentalBasket from '../components/features/GroupRentalBasket';
 import VcrTrackingKnob from '../components/ui/VcrTrackingKnob';
 import { useWishlist } from '../context/WishlistContext';
 
-// TMDB movie IDs for wall posters
-const WALL_POSTER_MOVIES = [
-  { id: 274, name: 'The Silence of the Lambs', rotation: '-2deg', top: '13%', left: '4%' },
-  { id: 680, name: 'Pulp Fiction', rotation: '1.5deg', top: '11%', left: '27%' },
-  { id: 218, name: 'The Terminator', rotation: '-1deg', top: '13%', left: '88%' },
-];
-
 const SHELF_ROWS = 2;
 
 /** Split an aisle's tapes across the shelf boards, keeping the rows even. */
@@ -102,11 +95,11 @@ export default function StoreFront({ onNavigate }) {
   const [loadError, setLoadError] = useState(null);
   const [showMap, setShowMap] = useState(false);
   const [selectedMovie, setSelectedMovie] = useState(null);
-  const [wallPosters, setWallPosters] = useState([]);
   const [showStatic, setShowStatic] = useState(false);
   const [showBargainBin, setShowBargainBin] = useState(false);
   const [currentAisle, setCurrentAisle] = useState(0);
   const [preview, setPreview] = useState(null);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   // Filters are pushed into the TMDB query, so a shelf under "70s" really is 70s tapes.
   const [filter, setFilter] = useState({ decade: 'all', minRating: 0 });
@@ -152,24 +145,6 @@ export default function StoreFront({ onNavigate }) {
     return () => clearTimeout(timer);
   }, [loadInventory]);
 
-  useEffect(() => {
-    let cancelled = false;
-    const tmdbKey = import.meta.env.VITE_TMDB_API_KEY || '0c563f1d0a76068d46ee5ff142719949';
-    Promise.all(
-      WALL_POSTER_MOVIES.map(async (movie) => {
-        try {
-          const res = await fetch(`https://api.themoviedb.org/3/movie/${movie.id}?api_key=${tmdbKey}`);
-          const data = await res.json();
-          if (data.poster_path) return { ...movie, url: `https://image.tmdb.org/t/p/w300${data.poster_path}` };
-        } catch { /* the wall just stays bare */ }
-        return null;
-      })
-    ).then(results => {
-      if (!cancelled) setWallPosters(results.filter(Boolean));
-    });
-    return () => { cancelled = true; };
-  }, []);
-
   /* ---------------- search ---------------- */
 
   const trimmedTerm = searchTerm.trim();
@@ -189,7 +164,16 @@ export default function StoreFront({ onNavigate }) {
     return () => clearTimeout(timer);
   }, [trimmedTerm, searchKey, filter.decade, filter.minRating]);
 
-  const clearSearch = useCallback(() => setSearchTerm(''), []);
+  // Search is hidden until you ask for it — the `/` key or the SEARCH button on the filter.
+  const openSearch = useCallback(() => {
+    setSearchOpen(true);
+    setTimeout(() => searchInputRef.current?.focus(), 20);
+  }, []);
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    setSearchTerm('');
+  }, []);
 
   /* ---------------- display model ---------------- */
 
@@ -259,11 +243,11 @@ export default function StoreFront({ onNavigate }) {
 
       if (e.key === '/' && !typing) {
         e.preventDefault();
-        searchInputRef.current?.focus();
+        openSearch();
         return;
       }
       if (e.key === 'Escape') {
-        if (searchTerm) clearSearch();
+        if (searchOpen) closeSearch();
         setPreview(null);
         return;
       }
@@ -273,13 +257,13 @@ export default function StoreFront({ onNavigate }) {
       else if (e.key === 'ArrowLeft') { e.shiftKey ? changeAisle(-1) : scrollShelf(-1); }
       else if (/^[1-9]$/.test(e.key)) {
         const index = parseInt(e.key, 10) - 1;
-        if (index < displayAisles.length) { clearSearch(); setCurrentAisle(index); }
+        if (index < displayAisles.length) { closeSearch(); setCurrentAisle(index); }
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [changeAisle, scrollShelf, displayAisles.length, searchTerm, clearSearch]);
+  }, [changeAisle, scrollShelf, displayAisles.length, searchOpen, openSearch, closeSearch]);
 
   // Horizontal trackpad swipes scroll the shelf; that's what the gesture means here.
   const handleWheel = useCallback((e) => {
@@ -336,67 +320,20 @@ export default function StoreFront({ onNavigate }) {
 
   return (
     <div className="fixed inset-0 overflow-hidden select-none" style={{ background: '#0d0a1a' }} onWheel={handleWheel}>
-      {/* ---------- store interior ---------- */}
-      <div className="absolute inset-0 store-brick-wall" />
-      <div className="absolute bottom-0 left-0 right-0 h-[38%] store-wood-panel" />
-      <div className="absolute left-0 right-0 h-3 bg-gradient-to-b from-[#4a3525] via-[#6b4c35] to-[#3a2515] shadow-[0_4px_20px_rgba(0,0,0,0.6)]" style={{ top: '62%' }} />
-      <div className="absolute bottom-0 left-0 right-0 h-[14%] store-carpet" />
-      <div className="absolute top-0 left-0 right-0 h-[9%] store-ceiling" />
+      {/* ---------- clean store interior — bare walls, no clutter ---------- */}
+      <div className="absolute inset-0 store-brick-wall opacity-95" />
+      <div className="absolute bottom-0 left-0 right-0 h-[36%] store-wood-panel" />
+      <div className="absolute left-0 right-0 h-2 bg-gradient-to-b from-[#4a3525] via-[#6b4c35] to-[#3a2515] shadow-[0_4px_20px_rgba(0,0,0,0.55)]" style={{ top: '64%' }} />
+      <div className="absolute bottom-0 left-0 right-0 h-[12%] store-carpet" />
 
-      <div className="absolute top-0 left-0 right-0 h-[9%] pointer-events-none">
-        <div className="ceiling-light" style={{ left: '12%' }} />
-        <div className="ceiling-light" style={{ left: '42%' }} />
-        <div className="ceiling-light" style={{ left: '72%' }} />
-      </div>
-
-      {/* Painted wall stripe, pegboard and side neon — the bones of a 90s rental unit */}
-      <div className="wall-stripe" style={{ top: '16.5%' }} />
-      <div className="wall-pegboard" style={{ left: 0, right: 0, top: '9%', height: '30%' }} />
-      <div className="neon-tube-vert" style={{ left: '2%', top: '11%', height: '48%' }} />
-      <div className="neon-tube-vert" style={{ right: '2%', top: '11%', height: '48%' }} />
-
-      <div className="lightbox-sign" style={{ left: '2%', top: '10.5%' }}>
-        NEW<small>RELEASES</small>
-      </div>
-      <div className="lightbox-sign" style={{ right: '2%', top: '10.5%' }}>
-        RETURNS<small>DROP SLOT</small>
-      </div>
-
+      {/* Just the room lighting — no fixtures, signs, pegboard, or lightboxes */}
       <div className="absolute inset-0 pointer-events-none" style={{
         background: `
-          radial-gradient(ellipse 120% 40% at 50% 0%, rgba(100, 40, 180, 0.16) 0%, transparent 70%),
-          radial-gradient(ellipse 80% 30% at 20% 0%, rgba(0, 100, 255, 0.1) 0%, transparent 60%),
-          radial-gradient(ellipse 80% 30% at 80% 0%, rgba(180, 0, 255, 0.1) 0%, transparent 60%),
-          radial-gradient(ellipse 60% 50% at 50% 100%, rgba(0, 0, 0, 0.55) 0%, transparent 80%)
+          radial-gradient(ellipse 100% 35% at 50% 0%, rgba(120, 50, 200, 0.14) 0%, transparent 70%),
+          radial-gradient(ellipse 60% 45% at 50% 100%, rgba(0, 0, 0, 0.55) 0%, transparent 80%)
         `,
       }} />
       <div className="absolute top-0 left-0 right-0 h-1 neon-tube-purple" />
-
-      {/* ---------- wall dressing ---------- */}
-      <div className="absolute inset-0 pointer-events-none z-[1] overflow-hidden">
-        {wallPosters.map(poster => (
-          <div key={poster.name} className="absolute poster-frame" style={{ top: poster.top, left: poster.left, transform: `rotate(${poster.rotation})`, width: '110px' }}>
-            <div className="relative">
-              <div className="absolute inset-0 translate-x-2 translate-y-2 bg-black/50 blur-md" />
-              <img src={poster.url} alt="" className="relative w-full h-auto rounded-sm border-[3px] border-[#3a2a1a] shadow-lg" style={{ filter: 'brightness(0.42) saturate(0.6) contrast(1.1)' }} />
-              <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-8 h-3 bg-[#d4c8a0]/40 rounded-sm" />
-            </div>
-          </div>
-        ))}
-
-        <div className="absolute top-[12%] right-[6%] rotate-3 wall-sign bg-[#f5e6c8] text-[#8b0000] text-lg font-black" style={{ filter: 'brightness(0.4) saturate(0.5)' }}>
-          🎬 BE KIND<br />REWIND!
-        </div>
-        <div className="absolute top-[24%] right-[13%] -rotate-2 wall-sign bg-[#ff6600] text-black text-sm font-black opacity-30">
-          ⚠️ LATE FEES: $1.50/DAY
-        </div>
-        <div className="absolute top-[14%] left-[47%] -rotate-1 wall-sign bg-[#1a1a2e] border border-[#4a4a6a] text-[#00ccff] text-sm opacity-40" style={{ textShadow: '0 0 8px rgba(0,200,255,0.25)' }}>
-          HOURS: 10AM - MIDNIGHT / FRI & SAT TIL 2AM
-        </div>
-        <div className="absolute top-[20%] left-[6%] rotate-2 wall-sign bg-[#0f2b12] border border-[#2f6a35] text-[#7fff9b] text-sm opacity-35">
-          MEMBERSHIP: $9.99/YR · 2 FREE RENTALS
-        </div>
-      </div>
 
       {/* ---------- marquee ---------- */}
       <div className="absolute top-2 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center">
@@ -408,26 +345,29 @@ export default function StoreFront({ onNavigate }) {
         </div>
       </div>
 
-      {/* ---------- search + filter readout ---------- */}
-      <div className="absolute top-[88px] inset-x-0 z-40 flex flex-col items-center gap-2 px-4">
-        <div className="store-search">
-          <Search size={16} className="text-[#6a6080]" />
-          <input
-            ref={searchInputRef}
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="SEARCH THE CATALOG   ( / )"
-            aria-label="Search the catalog"
-          />
-          {searchTerm && (
-            <button onClick={clearSearch} className="text-[#6a6080] hover:text-[var(--color-neon-pink)] transition-colors" aria-label="Clear search">
+      {/* ---------- search: only here when asked for ---------- */}
+      {searchOpen && (
+        <div className="absolute top-[86px] inset-x-0 z-40 flex justify-center px-4">
+          <div className="store-search">
+            <Search size={16} className="text-[#6a6080]" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="SEARCH THE CATALOG"
+              aria-label="Search the catalog"
+            />
+            <button
+              onClick={closeSearch}
+              className="text-[#6a6080] hover:text-[var(--color-neon-pink)] transition-colors"
+              aria-label="Close search"
+            >
               <X size={16} />
             </button>
-          )}
+          </div>
         </div>
-
-      </div>
+      )}
 
       {/* Filter faceplate, parked on the left wall so it never sits on top of the shelves */}
       <div className="fixed left-4 top-1/2 -translate-y-1/2 z-40">
@@ -435,6 +375,8 @@ export default function StoreFront({ onNavigate }) {
           decade={filter.decade}
           minRating={filter.minRating}
           tapeCount={searching ? '—' : tapeCount}
+          searchTerm={searchOpen ? trimmedTerm : ''}
+          onSearchClick={searchOpen ? closeSearch : openSearch}
           onFilterChange={setFilter}
           onStatic={setShowStatic}
         />
@@ -568,7 +510,7 @@ export default function StoreFront({ onNavigate }) {
               {displayAisles.map((aisle, i) => (
                 <li key={aisle.id}>
                   <button
-                    onClick={() => { clearSearch(); setCurrentAisle(i); setShowMap(false); }}
+                    onClick={() => { closeSearch(); setCurrentAisle(i); setShowMap(false); }}
                     className={`w-full text-left text-lg transition-all hover:pl-2 ${i === currentAisle && !searchAisle ? 'text-[var(--color-neon-pink)]' : 'text-gray-400 hover:text-white'}`}
                   >
                     <span className="text-[#5a5270] mr-2">{i + 1}</span>

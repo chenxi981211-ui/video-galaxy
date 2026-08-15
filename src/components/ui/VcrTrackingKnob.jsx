@@ -1,4 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
 import { DECADES } from '../../lib/tmdb';
 
 const RATINGS = [
@@ -17,7 +18,15 @@ const SWEEP = 270;
  * way to set anything — the old version hid its values behind a drag and pushed its
  * buttons outside the panel.
  */
-export default function VcrTrackingKnob({ decade = 'all', minRating = 0, tapeCount = 0, onFilterChange, onStatic }) {
+export default function VcrTrackingKnob({
+  decade = 'all',
+  minRating = 0,
+  tapeCount = 0,
+  searchTerm = '',
+  onSearchClick,
+  onFilterChange,
+  onStatic,
+}) {
   const [isDragging, setIsDragging] = useState(false);
   const knobRef = useRef(null);
   const staticTimer = useRef(null);
@@ -144,6 +153,16 @@ export default function VcrTrackingKnob({ decade = 'all', minRating = 0, tapeCou
           ))}
         </div>
       </div>
+
+      {/* Search — the only place the catalog search lives, besides the / key */}
+      <button
+        className={`tracking-search ${searchTerm ? 'is-on' : ''}`}
+        onClick={onSearchClick}
+        title="Search the catalog (/)"
+      >
+        <Search size={13} />
+        <span className="tracking-search-text">{searchTerm ? `"${searchTerm}"` : 'SEARCH'}</span>
+      </button>
 
       {/* Readout */}
       <div className="tracking-readout">

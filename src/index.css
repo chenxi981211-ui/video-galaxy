@@ -458,6 +458,36 @@ body {
 
 .tracking-divider { width: 1px; height: 26px; background: #332c47; }
 
+.tracking-search {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 3px 6px;
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  color: #a99fc4;
+  background: #1c1728;
+  border: 1px solid #3d3552;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.tracking-search:hover { color: var(--color-neon-blue); border-color: rgba(0, 255, 255, 0.5); }
+.tracking-search.is-on {
+  color: #08060f;
+  background: var(--color-neon-yellow);
+  border-color: var(--color-neon-yellow);
+}
+.tracking-search-text {
+  max-width: 88px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .tracking-readout {
   display: flex;
   align-items: baseline;
@@ -783,7 +813,7 @@ body {
 .tape-badge-hot   { background: #ff6a00; }
 .tape-badge-staff { background: #7fff9b; }
 
-/* ---------- Endcap: boxes facing out ---------- */
+/* ---------- Endcap: physical VHS cardboard slipcases, facing out ---------- */
 
 .face-slot {
   position: relative;
@@ -794,49 +824,108 @@ body {
   transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 .face-slot:hover,
-.face-slot:focus-within { transform: translateY(-14px) scale(1.04); z-index: 6; }
+.face-slot:focus-within { transform: translateY(-12px) scale(1.03); z-index: 6; }
 
+/* The box itself — cardboard slipcase, height of the shelf, 2:3 like real VHS art */
 .face-tape {
   position: relative;
   display: block;
   height: 100%;
   aspect-ratio: 2 / 3;
-  padding: 0;
+  padding: 4px 5px 0;
   border: 0;
-  border-radius: 2px;
-  overflow: hidden;
+  border-radius: 2px 3px 2px 2px;
   cursor: pointer;
-  background: #0b0910;
+  background: #14101c;
   box-shadow:
-    0 14px 24px rgba(0, 0, 0, 0.75),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    0 16px 26px rgba(0, 0, 0, 0.75),
+    inset -2px 0 0 rgba(0, 0, 0, 0.55),
+    inset 2px 0 0 rgba(255, 255, 255, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.4);
   transition: box-shadow 0.2s;
+  overflow: visible;
 }
 .face-slot:hover .face-tape {
   box-shadow:
-    0 20px 34px rgba(0, 0, 0, 0.8),
-    0 0 0 2px var(--tape-ink),
-    0 0 26px color-mix(in srgb, var(--tape-ink) 45%, transparent);
+    0 22px 36px rgba(0, 0, 0, 0.85),
+    0 0 0 1px var(--tape-ink),
+    0 0 26px color-mix(in srgb, var(--tape-ink) 45%, transparent),
+    inset -2px 0 0 rgba(0, 0, 0, 0.55),
+    inset 2px 0 0 rgba(255, 255, 255, 0.1);
 }
 
-.face-tape img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Cardboard flaps — the folded seams top and bottom of a slipcase */
+.face-flap {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  height: 3px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.4));
+  pointer-events: none;
+}
+.face-flap-top { top: 0; border-radius: 2px 2px 0 0; }
+.face-flap-bottom { bottom: 0; background: linear-gradient(0deg, rgba(255, 255, 255, 0.06), rgba(0, 0, 0, 0.5)); border-radius: 0 0 2px 2px; }
+
+/* The glued spine down the right-hand edge — printed with the title running down */
+.face-spine-strip {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  right: -1px;
+  width: 6px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.5), color-mix(in srgb, var(--tape-ink) 35%, #0a0810));
+  border-left: 1px solid rgba(0, 0, 0, 0.7);
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+.face-spine-strip i {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-family: Impact, 'Arial Narrow Bold', sans-serif;
+  font-size: 6px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.35);
+  white-space: nowrap;
+  font-style: normal;
+}
+
+/* The printed cover art window */
+.face-art {
+  position: relative;
+  display: block;
+  width: calc(100% - 6px);
+  height: 74%;
+  overflow: hidden;
+  border-radius: 1px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.6);
+  background: #0b0910;
+}
+
+.face-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 .face-noart {
   display: flex;
   align-items: center;
   justify-content: center;
   height: 100%;
-  padding: 10px;
+  padding: 8px;
   font-family: Impact, sans-serif;
   text-transform: uppercase;
   color: #6c6480;
   text-align: center;
+  font-size: 11px;
 }
 
 .face-grain {
   position: absolute;
   inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.13'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.12'/%3E%3C/svg%3E");
   mix-blend-mode: multiply;
   pointer-events: none;
 }
@@ -844,21 +933,76 @@ body {
 .face-satin {
   position: absolute;
   inset: 0;
-  background: linear-gradient(115deg, rgba(255, 255, 255, 0.2) 0%, transparent 32%, rgba(0, 0, 0, 0.4) 100%);
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.18) 0%, transparent 34%, rgba(0, 0, 0, 0.32) 100%);
   mix-blend-mode: overlay;
   pointer-events: none;
 }
 
+/* The printed studio band across the bottom, in the genre colour */
+.face-band {
+  position: absolute;
+  left: 5px;
+  right: 11px;
+  bottom: 4px;
+  height: calc(26% - 8px);
+  padding: 5px 6px 4px;
+  background: linear-gradient(180deg, var(--tape-ink) 0%, color-mix(in srgb, var(--tape-ink) 65%, #000) 100%);
+  color: #0c0910;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+}
+
+.face-band-title {
+  font-family: Impact, 'Arial Narrow Bold', sans-serif;
+  font-size: 11px;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #0d0910;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.face-band-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: 'VT323', monospace;
+  font-size: 10px;
+  color: rgba(15, 8, 20, 0.85);
+  line-height: 1;
+}
+
+.face-band-cert {
+  padding: 0 3px;
+  border: 1px solid rgba(15, 8, 20, 0.7);
+  font-family: Impact, sans-serif;
+  font-size: 8px;
+  letter-spacing: 0.06em;
+}
+
+.face-band-cvhv {
+  margin-left: auto;
+  font-family: Impact, sans-serif;
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  opacity: 0.65;
+}
+
 .face-price {
   position: absolute;
-  right: 6px;
-  top: 6px;
-  z-index: 2;
+  right: -3px;
+  top: 8px;
+  z-index: 3;
   padding: 3px 5px;
   background: #ff5722;
   color: #f8f4ea;
   font-family: Impact, sans-serif;
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1;
   text-align: center;
   transform: rotate(6deg);
@@ -866,32 +1010,27 @@ body {
 }
 .face-price i { font-style: normal; font-size: 7px; letter-spacing: 0.1em; }
 
-.face-title {
+.face-badge {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 2;
-  padding: 18px 6px 5px;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.95) 30%, transparent);
+  top: 8px;
+  left: -6px;
+  z-index: 3;
+  transform: rotate(-8deg);
+  padding: 3px 8px;
   font-family: Impact, 'Arial Narrow Bold', sans-serif;
-  font-size: 12px;
-  line-height: 1.05;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  text-align: left;
-  color: #fff;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: #111;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
 }
 
 /* Wire display stand under a fronted box */
 .face-stand {
   position: absolute;
-  left: 12%;
-  right: 12%;
+  left: 10%;
+  right: 10%;
   bottom: -6px;
   height: 6px;
   border: 1px solid rgba(180, 190, 210, 0.22);
@@ -900,7 +1039,7 @@ body {
   pointer-events: none;
 }
 
-.shelf-row-face .shelf-tapes { gap: 12px; padding-bottom: 20px; }
+.shelf-row-face .shelf-tapes { gap: 14px; padding-bottom: 20px; }
 
 .tape-rewind-sticker {
   position: absolute;
