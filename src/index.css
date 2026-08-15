@@ -1,0 +1,594 @@
+@import "tailwindcss";
+
+@theme {
+  --color-neon-pink: #ff00ff;
+  --color-neon-blue: #00ffff;
+  --color-neon-yellow: #ffff00;
+  
+  --font-sans: 'VT323', 'Courier New', Courier, monospace;
+}
+
+/* Base Wood Grain Background */
+body {
+  background-color: #0d0a1a;
+  background-image: 
+    repeating-linear-gradient(
+      to right,
+      #0d0a1a 0%,
+      #130e22 50%,
+      #0d0a1a 100%
+    ),
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.5' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.08'/%3E%3C/svg%3E");
+  background-size: 100% 100%, 200px 200px;
+  color: #fff;
+  font-family: 'VT323', 'Courier New', Courier, monospace;
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ========== Store Interior Textures ========== */
+
+/* Brick wall backdrop */
+.store-brick-wall {
+  background-color: #1a1228;
+  background-image:
+    /* Brick pattern */
+    linear-gradient(to right, #1a1228 0px, #1a1228 1px, transparent 1px),
+    linear-gradient(to bottom, #1a1228 0px, #1a1228 1px, transparent 1px),
+    /* Mortar lines horizontal */
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 24px,
+      #120d1e 24px,
+      #120d1e 26px
+    ),
+    /* Mortar lines vertical - offset every other row */
+    repeating-linear-gradient(
+      to right,
+      transparent 0px,
+      transparent 59px,
+      #120d1e 59px,
+      #120d1e 61px
+    ),
+    /* Noise texture on bricks */
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='2' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
+  background-size: 100% 100%, 100% 100%, 100% 100%, 60px 100%, 200px 200px;
+}
+
+/* Dark wood panel lower wall */
+.store-wood-panel {
+  background-color: #1a0f0a;
+  background-image:
+    /* Wood grain vertical lines */
+    repeating-linear-gradient(
+      90deg,
+      rgba(40, 25, 15, 0.5) 0px,
+      rgba(30, 18, 10, 0.3) 2px,
+      transparent 3px,
+      transparent 8px
+    ),
+    /* Slight color variation */
+    linear-gradient(
+      to right,
+      #1a0f0a,
+      #201510,
+      #1a0f0a,
+      #18100b,
+      #1a0f0a
+    ),
+    /* Noise */
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
+  background-size: 8px 100%, 100% 100%, 200px 200px;
+  box-shadow: inset 0 2px 40px rgba(0, 0, 0, 0.8);
+}
+
+/* Ceiling tiles */
+.store-ceiling {
+  background-color: #15111f;
+  background-image:
+    /* Drop ceiling grid pattern */
+    linear-gradient(to right, rgba(30, 20, 50, 0.3) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 20, 50, 0.3) 1px, transparent 1px),
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='3' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  background-size: 120px 80px, 120px 80px, 200px 200px;
+  box-shadow: inset 0 -30px 60px rgba(0, 0, 0, 0.7);
+}
+
+/* Faded linoleum floor */
+.store-floor {
+  background-color: #0f0b08;
+  background-image:
+    /* Checkerboard pattern */
+    repeating-conic-gradient(
+      #0f0b08 0% 25%,
+      #12100d 0% 50%
+    );
+  background-size: 40px 40px;
+  box-shadow: inset 0 10px 50px rgba(0, 0, 0, 0.9);
+  opacity: 0.7;
+}
+
+/* ========== Neon Store Sign ========== */
+
+.neon-sign-text {
+  color: #ff00ff;
+  text-shadow: 
+    0 0 7px #ff00ff,
+    0 0 20px #ff00ff,
+    0 0 42px #ff00ff,
+    0 0 82px #ff00ff,
+    0 0 120px rgba(255, 0, 255, 0.4);
+  animation: neon-flicker 4s ease-in-out infinite;
+}
+
+.neon-sign-sub {
+  color: #00ddff;
+  text-shadow:
+    0 0 5px #00ddff,
+    0 0 15px #00ddff,
+    0 0 30px rgba(0, 220, 255, 0.4);
+  animation: neon-flicker-sub 5s ease-in-out infinite;
+}
+
+@keyframes neon-flicker {
+  0%, 100% { opacity: 1; }
+  4% { opacity: 0.9; }
+  6% { opacity: 1; }
+  8% { opacity: 0.85; }
+  9% { opacity: 1; }
+  50% { opacity: 1; }
+  52% { opacity: 0.92; }
+  53% { opacity: 1; }
+  80% { opacity: 1; }
+  82% { opacity: 0.88; }
+  83% { opacity: 1; }
+}
+
+@keyframes neon-flicker-sub {
+  0%, 100% { opacity: 0.8; }
+  15% { opacity: 0.85; }
+  30% { opacity: 0.7; }
+  31% { opacity: 0.85; }
+  50% { opacity: 0.8; }
+  70% { opacity: 0.75; }
+  71% { opacity: 0.85; }
+}
+
+/* Purple neon tube along ceiling */
+.neon-tube-purple {
+  background: linear-gradient(90deg, 
+    transparent 5%, 
+    rgba(180, 0, 255, 0.6) 15%, 
+    rgba(180, 0, 255, 0.8) 50%, 
+    rgba(180, 0, 255, 0.6) 85%, 
+    transparent 95%
+  );
+  box-shadow: 
+    0 0 15px rgba(180, 0, 255, 0.5),
+    0 0 40px rgba(180, 0, 255, 0.3),
+    0 0 80px rgba(180, 0, 255, 0.15);
+  animation: tube-pulse 6s ease-in-out infinite;
+}
+
+@keyframes tube-pulse {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+
+/* Poster frames */
+.poster-frame {
+  transition: transform 0.3s ease;
+}
+
+/* ========== Shelf Units ========== */
+
+/* Overall shelf container */
+.shelf-unit {
+  border-radius: 6px 6px 0 0;
+  overflow: visible;
+}
+
+/* Wooden back panel behind tapes */
+.shelf-back-panel {
+  background-color: #2a1a10;
+  background-image:
+    /* Vertical wood grain */
+    repeating-linear-gradient(
+      90deg,
+      rgba(60, 35, 20, 0.4) 0px,
+      rgba(45, 28, 15, 0.2) 1px,
+      transparent 2px,
+      transparent 6px
+    ),
+    /* Horizontal grain variation */
+    repeating-linear-gradient(
+      0deg,
+      transparent 0px,
+      transparent 30px,
+      rgba(50, 30, 15, 0.15) 30px,
+      rgba(50, 30, 15, 0.15) 31px
+    ),
+    /* Warm color variation */
+    linear-gradient(
+      180deg,
+      #2e1c12 0%,
+      #3a2415 30%,
+      #2e1c12 60%,
+      #261810 100%
+    ),
+    /* Noise */
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.5' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  background-size: 6px 100%, 100% 100%, 100% 100%, 200px 200px;
+  border-top: 3px solid #4a3020;
+  border-left: 3px solid #3a2215;
+  border-right: 3px solid #3a2215;
+}
+
+/* Thick wooden shelf base board */
+.shelf-base-board {
+  background: linear-gradient(
+    180deg,
+    #5a3d28 0%,
+    #4a3020 20%,
+    #3a2415 50%,
+    #2a1a10 80%,
+    #1a100a 100%
+  );
+  border-top: 2px solid #6b4c35;
+  box-shadow: 
+    0 8px 30px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+/* Texture overlays for VHS physical boxes */
+.texture-cardboard {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.15'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+}
+
+.texture-satin {
+  background: linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0) 40%, rgba(0,0,0,0.2) 100%);
+  mix-blend-mode: overlay;
+}
+
+.edge-wear {
+  box-shadow: inset 0 0 8px rgba(255, 255, 255, 0.3), inset 0 0 2px rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.ink-bleed {
+  text-shadow: 0 0 0.5px rgba(26, 26, 26, 0.8);
+  font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif;
+  color: #1a1a1a;
+}
+
+/* Hide scrollbar for a cleaner app feel */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #111;
+}
+::-webkit-scrollbar-thumb {
+  background: #333;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #555;
+}
+
+/* ========== Sullen Clerk Chat Styles ========== */
+
+/* CRT Scanlines for chat panel */
+.clerk-scanlines {
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 2px,
+    rgba(0, 255, 255, 0.015) 2px,
+    rgba(0, 255, 255, 0.015) 4px
+  );
+}
+
+/* Pulsing neon glow on FAB */
+.clerk-fab-pulse {
+  animation: clerk-pulse 3s ease-in-out infinite;
+}
+
+@keyframes clerk-pulse {
+  0%, 100% {
+    box-shadow: 0 0 25px rgba(0, 0, 0, 0.5), 0 0 8px rgba(0, 255, 255, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 25px rgba(0, 0, 0, 0.5), 0 0 25px rgba(0, 255, 255, 0.4), 0 0 50px rgba(0, 255, 255, 0.15);
+  }
+}
+
+/* Typing indicator bounce */
+.clerk-typing-dots span {
+  animation: clerk-dot-bounce 1.4s ease-in-out infinite;
+  opacity: 0.4;
+}
+.clerk-typing-dots span:nth-child(1) { animation-delay: 0s; }
+.clerk-typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+.clerk-typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes clerk-dot-bounce {
+  0%, 60%, 100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  30% {
+    transform: translateY(-6px);
+    opacity: 1;
+  }
+}
+
+/* Status indicator blink */
+.clerk-status-blink {
+  animation: clerk-blink 2.5s ease-in-out infinite;
+}
+
+@keyframes clerk-blink {
+  0%, 90%, 100% { opacity: 1; }
+  95% { opacity: 0.2; }
+}
+
+/* Chat messages custom scrollbar */
+.clerk-messages-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.clerk-messages-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.clerk-messages-scroll::-webkit-scrollbar-thumb {
+  background: #333;
+  border-radius: 2px;
+}
+.clerk-messages-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--color-neon-blue);
+}
+
+/* ========== VCR Tracking Knob ========== */
+
+.vcr-knob-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 16px;
+  background: linear-gradient(180deg, #0a0a14 0%, #12101e 50%, #0a0a14 100%);
+  border: 1px solid #2a2840;
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.05), 0 4px 20px rgba(0,0,0,0.6);
+  width: 130px;
+}
+
+.vcr-mode-button {
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  letter-spacing: 0.2em;
+  color: #00ffff;
+  background: rgba(0, 255, 255, 0.05);
+  border: 1px solid rgba(0, 255, 255, 0.2);
+  border-radius: 3px;
+  padding: 2px 12px;
+  cursor: pointer;
+  text-shadow: 0 0 6px rgba(0, 255, 255, 0.4);
+  transition: all 0.2s;
+}
+.vcr-mode-button:hover {
+  background: rgba(0, 255, 255, 0.12);
+  border-color: rgba(0, 255, 255, 0.4);
+}
+
+.vcr-knob-body {
+  position: relative;
+  width: 90px;
+  height: 90px;
+}
+
+/* Tick marks ring */
+.vcr-tick-ring {
+  position: absolute;
+  inset: 0;
+}
+
+.vcr-tick {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 1px;
+  height: 8px;
+  background: #444;
+  transform-origin: 50% 45px;
+  margin-left: -0.5px;
+}
+.vcr-tick-major {
+  width: 2px;
+  height: 10px;
+  background: #888;
+  margin-left: -1px;
+}
+
+/* SVG arc indicator */
+.vcr-arc-indicator {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The knob itself */
+.vcr-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 56px;
+  height: 56px;
+  margin-left: -28px;
+  margin-top: -28px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #555 0%, #2a2a2a 60%, #1a1a1a 100%);
+  border: 2px solid #444;
+  box-shadow:
+    0 2px 8px rgba(0,0,0,0.8),
+    inset 0 1px 0 rgba(255,255,255,0.15),
+    inset 0 -1px 0 rgba(0,0,0,0.3);
+  cursor: grab;
+  touch-action: none;
+  transition: box-shadow 0.15s;
+}
+.vcr-knob-active {
+  cursor: grabbing;
+  box-shadow:
+    0 2px 8px rgba(0,0,0,0.8),
+    0 0 15px rgba(0, 255, 255, 0.2),
+    inset 0 1px 0 rgba(255,255,255,0.15);
+}
+
+/* Grip ridges on the knob */
+.vcr-knob-grip {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+}
+
+.vcr-grip-ridge {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 1px;
+  height: 100%;
+  background: linear-gradient(180deg, rgba(255,255,255,0.08) 0%, transparent 20%, transparent 80%, rgba(255,255,255,0.08) 100%);
+  transform-origin: center center;
+  margin-left: -0.5px;
+}
+
+/* Indicator line on knob */
+.vcr-knob-indicator {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 3px;
+  height: 14px;
+  margin-left: -1.5px;
+  background: #00ffff;
+  border-radius: 2px;
+  box-shadow: 0 0 6px rgba(0, 255, 255, 0.6);
+}
+
+/* Value display */
+.vcr-value-display {
+  background: #000;
+  border: 1px solid #333;
+  border-radius: 3px;
+  padding: 2px 10px;
+  min-width: 70px;
+  text-align: center;
+}
+.vcr-value-text {
+  font-family: 'VT323', monospace;
+  font-size: 20px;
+  color: #00ff00;
+  text-shadow: 0 0 8px rgba(0, 255, 0, 0.5);
+  letter-spacing: 0.1em;
+}
+
+/* Range labels */
+.vcr-range-labels {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  font-family: 'VT323', monospace;
+  font-size: 11px;
+  color: #555;
+  padding: 0 4px;
+}
+
+/* Tracking label */
+.vcr-tracking-label {
+  font-family: 'VT323', monospace;
+  font-size: 11px;
+  color: #666;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+/* ========== VHS Static Overlay ========== */
+
+.vhs-static-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.08s;
+  mix-blend-mode: screen;
+}
+
+.vhs-static-overlay.active {
+  opacity: 1;
+}
+
+/* Noise pattern */
+.vhs-static-noise {
+  position: absolute;
+  inset: -50%;
+  width: 200%;
+  height: 200%;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.4'/%3E%3C/svg%3E");
+  background-size: 256px;
+  animation: vhs-noise 0.15s steps(3) infinite;
+}
+
+@keyframes vhs-noise {
+  0% { transform: translate(0, 0); }
+  33% { transform: translate(-30px, -20px); }
+  66% { transform: translate(20px, 10px); }
+  100% { transform: translate(-10px, 30px); }
+}
+
+/* Horizontal static lines */
+.vhs-static-lines {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 2px,
+    rgba(255, 255, 255, 0.03) 2px,
+    rgba(255, 255, 255, 0.03) 4px
+  );
+  animation: vhs-roll 0.5s linear infinite;
+}
+
+@keyframes vhs-roll {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(4px); }
+}
+
+/* Horizontal tracking bars */
+.vhs-tracking-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.15);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.1);
+  animation: vhs-bar-move 0.3s linear infinite;
+}
+
+@keyframes vhs-bar-move {
+  0% { top: -5%; }
+  100% { top: 105%; }
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.wood-texture {
+  background-image: url("https://www.transparenttextures.com/patterns/wood-pattern.png");
+  opacity: 0.15;
+}
