@@ -148,7 +148,7 @@ export default function SullenClerkChat({ onSelectMovie }) {
             exit={{ scale: 0, opacity: 0 }}
             transition={{ type: 'spring', damping: 15, stiffness: 200 }}
             onClick={handleOpen}
-            className="fixed bottom-6 left-[210px] z-50 bg-[#222] border-4 border-[var(--color-neon-blue)] shadow-[0_0_25px_rgba(0,0,0,0.5)] hover:bg-[#111] transition-all flex items-center justify-center group clerk-fab-pulse overflow-hidden w-[74px] h-[74px] rounded-sm"
+            className="fixed bottom-6 left-6 z-50 bg-[#222] border-4 border-[var(--color-neon-blue)] shadow-[0_0_25px_rgba(0,0,0,0.5)] hover:bg-[#111] transition-all flex items-center justify-center group clerk-fab-pulse overflow-hidden w-[74px] h-[74px] rounded-sm"
             aria-label="Ask Gary the clerk"
           >
             <img src="/gary-avatar.png" alt="" className="absolute inset-0 w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
@@ -167,7 +167,7 @@ export default function SullenClerkChat({ onSelectMovie }) {
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 100, opacity: 0, scale: 0.9 }}
             transition={{ type: 'spring', damping: 22, stiffness: 220 }}
-            className="fixed bottom-6 left-[210px] z-50 w-[400px] max-w-[calc(100vw-200px)] h-[min(560px,calc(100vh-120px))] flex flex-col bg-[#0a0a0a] border-4 border-[#333] shadow-[0_0_60px_rgba(0,0,0,0.9)] overflow-hidden"
+            className="fixed bottom-6 left-6 z-50 w-[400px] max-w-[calc(100vw-60px)] h-[min(560px,calc(100vh-140px))] flex flex-col bg-[#0a0a0a] border-4 border-[#333] shadow-[0_0_60px_rgba(0,0,0,0.9)] overflow-hidden"
           >
             <div className="absolute inset-0 clerk-scanlines pointer-events-none z-40" />
             <div className="absolute inset-0 shadow-[inset_0_0_60px_rgba(0,0,0,0.6)] pointer-events-none z-30" />

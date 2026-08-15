@@ -30,6 +30,26 @@ const styleFor = (movie) => {
   return GENRE_COLORS[genre] || GENRE_COLORS.DEFAULT;
 };
 
+const THIS_YEAR = new Date().getFullYear();
+
+/**
+ * The little shop stickers a clerk slaps on a box. Derived from the TMDB numbers, most
+ * specific claim first — a tape only ever gets one, otherwise the shelf turns into noise.
+ */
+function badgeFor(movie) {
+  const score = movie.vote_average || 0;
+  const votes = movie.vote_count || 0;
+  const year = movie.release_year || 0;
+
+  if (year >= THIS_YEAR - 1) return { key: 'new', short: 'NEW', long: 'NEW RELEASE' };
+  if (votes >= 15000) return { key: 'fan', short: 'FAN FAV', long: 'FAN FAVOURITE' };
+  if (score >= 8.2 && votes >= 4000) return { key: 'award', short: 'AWARD', long: 'AWARD WINNER' };
+  if (score >= 7.4 && votes >= 120 && votes < 900) return { key: 'cult', short: 'CULT', long: 'CULT CLASSIC' };
+  if ((movie.popularity || 0) >= 150 && votes >= 400) return { key: 'hot', short: 'HOT', long: 'MOST RENTED' };
+  if (score >= 7.6 && votes >= 1500) return { key: 'staff', short: 'PICK', long: 'STAFF PICK' };
+  return null;
+}
+
 /** Stable per-tape wear so a tape doesn't jitter on every re-render. */
 function useWear(id) {
   return useMemo(() => {
@@ -52,6 +72,7 @@ export default function VhsTape({ movie, onSelect, onHover, onHoverEnd }) {
   const colors = styleFor(movie);
   const wear = useWear(movie.id);
   const year = movie.release_year || '19XX';
+  const badge = badgeFor(movie);
 
   // The pulled-out preview is rendered once, in a fixed layer above the store, so it
   // never gets clipped by the shelf's horizontal scroll.
@@ -95,9 +116,52 @@ export default function VhsTape({ movie, onSelect, onHover, onHoverEnd }) {
           <span className="tape-catalog">{wear.catalog}</span>
         </span>
 
-        {wear.sticker && <span className="tape-rewind-sticker" aria-hidden="true">BE KIND<br />REWIND</span>}
+        {badge ? (
+          <span className={`tape-badge tape-badge-${badge.key}`}>{badge.short}</span>
+        ) : (
+          wear.sticker && <span className="tape-rewind-sticker" aria-hidden="true">BE KIND<br />REWIND</span>
+        )}
         <span className="tape-edge-wear" aria-hidden="true" />
       </button>
+    </div>
+  );
+}
+
+/**
+ * Endcap display copy: the box facing out, the way a store fronts its staff picks.
+ * Same hover/click behaviour as a spine so both shelf styles feel identical to use.
+ */
+export function VhsFace({ movie, onSelect, onHover, onHoverEnd }) {
+  const colors = styleFor(movie);
+  const wear = useWear(movie.id);
+  const badge = badgeFor(movie);
+
+  const handleEnter = (e) => onHover?.(movie, e.currentTarget.getBoundingClientRect());
+
+  return (
+    <div className="face-slot" style={{ '--tape-tilt': `${wear.tilt * 0.5}deg`, '--tape-ink': colors.ink }}>
+      <button
+        type="button"
+        className="face-tape"
+        onClick={() => onSelect?.(movie)}
+        onMouseEnter={handleEnter}
+        onFocus={handleEnter}
+        onMouseLeave={() => onHoverEnd?.(movie)}
+        onBlur={() => onHoverEnd?.(movie)}
+        aria-label={`${movie.title} (${movie.release_year || '19XX'}) — open details`}
+      >
+        {movie.poster_path ? (
+          <img src={movie.poster_path} alt="" loading="lazy" />
+        ) : (
+          <span className="face-noart">{movie.title}</span>
+        )}
+        <span className="face-grain" aria-hidden="true" />
+        <span className="face-satin" aria-hidden="true" />
+        <span className="face-price" aria-hidden="true">$1.99<br /><i>2-DAY</i></span>
+        {badge && <span className={`face-badge tape-badge-${badge.key}`}>{badge.long}</span>}
+        <span className="face-title">{movie.title}</span>
+      </button>
+      <span className="face-stand" aria-hidden="true" />
     </div>
   );
 }
@@ -109,6 +173,7 @@ export default function VhsTape({ movie, onSelect, onHover, onHoverEnd }) {
 export function VhsCase({ movie, onSelect, onToggleWishlist, isSaved = false, variant = 'cover' }) {
   const colors = styleFor(movie);
   const year = movie.release_year || '19XX';
+  const badge = badgeFor(movie);
 
   return (
     <div className={`tape-case tape-case-${variant}`} style={{ '--tape-ink': colors.ink }}>
@@ -121,6 +186,7 @@ export function VhsCase({ movie, onSelect, onToggleWishlist, isSaved = false, va
         <div className="tape-case-grain" />
         <div className="tape-case-satin" />
         <div className="tape-case-price">$1.99<br /><span>2-DAY</span></div>
+        {badge && <div className={`face-badge tape-badge-${badge.key}`}>{badge.long}</div>}
       </div>
 
       <div className="tape-case-info">

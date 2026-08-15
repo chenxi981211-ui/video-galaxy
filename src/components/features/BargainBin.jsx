@@ -10,6 +10,8 @@ export default function BargainBin({ isOpen, decade = 'all', onClose, onSelectMo
 
   // The bin respects the tracking knob too — dial in the 80s and you dig through 80s tapes.
   const loadedDecade = useRef(null);
+  // Tossing a tape across the pile shouldn't count as picking it up.
+  const lastTossRef = useRef(0);
 
   useEffect(() => {
     if (isOpen && loadedDecade.current !== decade) {
@@ -118,7 +120,16 @@ export default function BargainBin({ isOpen, decade = 'all', onClose, onSelectMo
                 return (
                   <motion.button
                     key={movie.id}
-                    onClick={() => onSelectMovie(movie)}
+                    // Tossing a tape ends in a click event; ignore that one, but keep a
+                    // plain click (which can still jitter a pixel or two) working.
+                    onClick={() => {
+                      if (Date.now() - lastTossRef.current < 300) return;
+                      onSelectMovie(movie);
+                    }}
+                    onDragEnd={(event, info) => {
+                      const distance = Math.hypot(info.offset.x, info.offset.y);
+                      if (distance > 6) lastTossRef.current = Date.now();
+                    }}
                     drag
                     dragConstraints={{ left: -350, right: 350, top: -250, bottom: 250 }}
                     dragElastic={0.2}

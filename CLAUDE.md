@@ -47,6 +47,9 @@ npm run lint
   a short row with `margin: 0 auto` instead.
 - **Tailwind `fixed` + `relative` on the same element** silently wins for `relative` and
   parked the clerk's button in the top-left corner. Don't put both in one class list.
+- **Never put `position` in a custom class that Tailwind also positions.** `.wall-sign` had
+  `position: relative`, which beat the element's `absolute` and stretched a cream sign into
+  a full-width white strip across the store. Same class of bug as the one above.
 - **The hover preview lives in a fixed layer** (`.tape-preview-layer` in `StoreFront`), not
   inside the shelf — the shelf's `overflow-x: auto` would clip it.
 

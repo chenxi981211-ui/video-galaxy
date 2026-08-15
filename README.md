@@ -58,11 +58,15 @@ Movie titles in his replies are clickable: they look the film up and open its ta
 
 ## Browsing
 
-- **Aisles** — eight genre aisles plus a Clerk's Picks endcap, two loaded shelves each
-  (~60 tapes per aisle), scrolling horizontally.
-- **Tracking knob** (bottom left) — filters by decade or minimum rating. The filter goes
-  into the TMDB query, so the shelves genuinely restock: set it to the 70s and every tape
-  on the shelf is from the 70s. It also constrains search and the bargain bin.
+- **Aisles** — eight genre aisles filed spine-out, plus a Clerk's Picks endcap that fronts
+  its boxes; two loaded shelves each (~60 tapes per aisle), scrolling horizontally.
+- **Stickers** — tapes get one shop sticker derived from their TMDB numbers: NEW RELEASE,
+  FAN FAVOURITE, AWARD WINNER, CULT CLASSIC, MOST RENTED or STAFF PICK (see `badgeFor` in
+  `VhsTape.jsx`).
+- **Tracking bar** (under the search box) — decade and rating are labelled buttons, with a
+  dial you can still drag. The filter goes into the TMDB query, so the shelves genuinely
+  restock: set it to the 70s and every tape on the shelf is from the 70s. It also
+  constrains search and the bargain bin.
 - **Search** (`/`) — searches the whole catalog, respecting the knob.
 - **Hover a spine** to pull the tape half out and see its box art, rating and blurb;
   click for the full back-of-the-box view.

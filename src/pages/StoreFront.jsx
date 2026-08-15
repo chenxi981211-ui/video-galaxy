@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import VhsTape, { VhsCase } from '../components/ui/VhsTape';
+import VhsTape, { VhsCase, VhsFace } from '../components/ui/VhsTape';
 import { fetchAllAisles, searchMovies, DECADES, getDecade } from '../lib/tmdb';
 import { Map, Heart, ChevronLeft, ChevronRight, RefreshCw, Search, X } from 'lucide-react';
 import TapeDetailsModal from '../components/ui/TapeDetailsModal';
@@ -27,11 +27,16 @@ function intoRows(movies, rowCount = SHELF_ROWS) {
 }
 
 function ShelfUnit({ aisle, onSelectMovie, onHoverTape, onHoverEnd, scrollRef }) {
-  const rows = useMemo(() => intoRows(aisle.movies), [aisle.movies]);
+  // The endcap fronts its boxes; the aisles file them spine-out, like a real store.
+  const faceOut = !!aisle.isPicks;
+  const rows = useMemo(
+    () => intoRows(aisle.movies, faceOut ? 2 : SHELF_ROWS),
+    [aisle.movies, faceOut]
+  );
 
   if (!aisle.movies.length) {
     return (
-      <div className="shelf-case w-[min(1500px,94vw)]" style={{ height: 'calc(var(--spine-h) * 2 + 60px)' }}>
+      <div className="shelf-case w-[min(1400px,86vw)] h-full">
         <div className="shelf-empty">
           <div className="shelf-empty-title">SHELF'S EMPTY</div>
           <div className="shelf-empty-sub">
@@ -43,23 +48,44 @@ function ShelfUnit({ aisle, onSelectMovie, onHoverTape, onHoverEnd, scrollRef })
     );
   }
 
+  const railText = faceOut
+    ? 'STAFF PICKS · ASK GARY · STAFF PICKS · ASK GARY · '
+    : `${aisle.title} · $1.99 · 2-DAY · BE KIND REWIND · `;
+
   return (
-    <div className="shelf-case w-[min(1500px,94vw)]">
+    <div className="shelf-case w-[min(1400px,86vw)] h-full">
+      {/* Aisle header board, the way a supermarket labels a run of shelving */}
+      <div className="shelf-header">
+        <span className="shelf-header-strip">{Array.from({ length: 14 }, () => aisle.title).join(' ★ ')}</span>
+      </div>
+
       <div className="shelf-scroll" ref={scrollRef}>
         {rows.map((row, rowIndex) => (
-          <div className="shelf-row" key={rowIndex}>
+          <div className={`shelf-row ${faceOut ? 'shelf-row-face' : ''}`} key={rowIndex}>
             <div className="shelf-tapes">
               {row.map(movie => (
-                <VhsTape
-                  key={movie.id}
-                  movie={movie}
-                  onSelect={onSelectMovie}
-                  onHover={onHoverTape}
-                  onHoverEnd={onHoverEnd}
-                />
+                faceOut ? (
+                  <VhsFace
+                    key={movie.id}
+                    movie={movie}
+                    onSelect={onSelectMovie}
+                    onHover={onHoverTape}
+                    onHoverEnd={onHoverEnd}
+                  />
+                ) : (
+                  <VhsTape
+                    key={movie.id}
+                    movie={movie}
+                    onSelect={onSelectMovie}
+                    onHover={onHoverTape}
+                    onHoverEnd={onHoverEnd}
+                  />
+                )
               ))}
             </div>
-            <div className="shelf-board" />
+            <div className="shelf-board">
+              <span className="shelf-rail">{Array.from({ length: 12 }, () => railText).join('')}</span>
+            </div>
           </div>
         ))}
       </div>
@@ -95,7 +121,6 @@ export default function StoreFront({ onNavigate }) {
   const shuffleRef = useRef(0);
 
   const decade = getDecade(filter.decade);
-  const isFiltered = filter.decade !== 'all' || filter.minRating > 0;
 
   /* ---------------- inventory ---------------- */
 
@@ -317,6 +342,19 @@ export default function StoreFront({ onNavigate }) {
         <div className="ceiling-light" style={{ left: '72%' }} />
       </div>
 
+      {/* Painted wall stripe, pegboard and side neon — the bones of a 90s rental unit */}
+      <div className="wall-stripe" style={{ top: '16.5%' }} />
+      <div className="wall-pegboard" style={{ left: 0, right: 0, top: '9%', height: '30%' }} />
+      <div className="neon-tube-vert" style={{ left: '2%', top: '11%', height: '48%' }} />
+      <div className="neon-tube-vert" style={{ right: '2%', top: '11%', height: '48%' }} />
+
+      <div className="lightbox-sign" style={{ left: '2%', top: '10.5%' }}>
+        NEW<small>RELEASES</small>
+      </div>
+      <div className="lightbox-sign" style={{ right: '2%', top: '10.5%' }}>
+        RETURNS<small>DROP SLOT</small>
+      </div>
+
       <div className="absolute inset-0 pointer-events-none" style={{
         background: `
           radial-gradient(ellipse 120% 40% at 50% 0%, rgba(100, 40, 180, 0.16) 0%, transparent 70%),
@@ -364,7 +402,7 @@ export default function StoreFront({ onNavigate }) {
       </div>
 
       {/* ---------- search + filter readout ---------- */}
-      <div className="absolute top-[92px] inset-x-0 z-40 flex flex-wrap items-center justify-center gap-3 px-4">
+      <div className="absolute top-[86px] inset-x-0 z-40 flex flex-col items-center gap-2 px-4">
         <div className="store-search">
           <Search size={16} className="text-[#6a6080]" />
           <input
@@ -382,31 +420,17 @@ export default function StoreFront({ onNavigate }) {
           )}
         </div>
 
-        <div className="filter-hud">
-          <span className="filter-chip">
-            {decade.start ? decade.long : 'ALL YEARS'}
-          </span>
-          <span className="text-[#4a4165]">|</span>
-          <span className="filter-chip">
-            {filter.minRating > 0 ? `★ ${filter.minRating.toFixed(1)}+` : 'ANY RATING'}
-          </span>
-          <span className="text-[#4a4165]">|</span>
-          <span className="filter-chip !text-[var(--color-neon-yellow)] !drop-shadow-none" style={{ textShadow: '0 0 8px rgba(255,220,0,0.4)' }}>
-            {searching ? 'SEARCHING...' : `${tapeCount} TAPES`}
-          </span>
-          {(isFiltered || searchTerm) && (
-            <button
-              className="filter-clear"
-              onClick={() => { setFilter({ decade: 'all', minRating: 0 }); clearSearch(); }}
-            >
-              CLEAR
-            </button>
-          )}
-        </div>
+        <VcrTrackingKnob
+          decade={filter.decade}
+          minRating={filter.minRating}
+          tapeCount={searching ? '—' : tapeCount}
+          onFilterChange={setFilter}
+          onStatic={setShowStatic}
+        />
       </div>
 
       {/* ---------- the aisle ---------- */}
-      <div className="absolute inset-x-0 z-10 flex flex-col items-center" style={{ top: '144px', bottom: '96px' }}>
+      <div className="absolute inset-x-0 z-10 flex flex-col items-center" style={{ top: '188px', bottom: '88px' }}>
         {/* Aisle sign */}
         <div className="flex items-center gap-4 mb-5 z-30">
           <button
@@ -439,20 +463,17 @@ export default function StoreFront({ onNavigate }) {
         </div>
 
         {/* Shelf + horizontal paddles */}
-        <div className="relative flex items-center justify-center z-20">
+        <div className="relative flex items-stretch justify-center z-20 w-full flex-1 min-h-0">
           <button className="shelf-paddle left-2" onClick={() => scrollShelf(-1)} aria-label="Scroll shelf left">
             <ChevronLeft size={26} />
           </button>
 
           {shuffling ? (
-            <div
-              className="shelf-case w-[min(1500px,94vw)] flex items-center justify-center"
-              style={{ height: 'calc(var(--spine-h) * 2 + 60px)' }}
-            >
+            <div className="shelf-case w-[min(1400px,86vw)] h-full flex items-center justify-center">
               <div className="text-3xl text-white/25 animate-pulse tracking-[0.3em]">RESTOCKING SHELVES...</div>
             </div>
           ) : loadError ? (
-            <div className="shelf-case w-[min(1500px,94vw)]" style={{ height: 'calc(var(--spine-h) * 2 + 60px)' }}>
+            <div className="shelf-case w-[min(1400px,86vw)] h-full">
               <div className="shelf-empty">
                 <div className="shelf-empty-title">OUT OF ORDER</div>
                 <div className="shelf-empty-sub">{loadError}</div>
@@ -466,6 +487,7 @@ export default function StoreFront({ onNavigate }) {
               initial={{ opacity: 0, x: 40 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.22 }}
+              className="h-full flex items-stretch justify-center"
             >
               <ShelfUnit
                 aisle={activeAisle}
@@ -497,8 +519,8 @@ export default function StoreFront({ onNavigate }) {
         </div>
       </button>
 
-      <div className="key-hint absolute bottom-5 right-[130px] z-30 hidden lg:block text-right">
-        <kbd>←</kbd> <kbd>→</kbd> BROWSE · <kbd>SHIFT</kbd>+<kbd>←</kbd><kbd>→</kbd> AISLE · <kbd>1</kbd>–<kbd>9</kbd> JUMP · <kbd>/</kbd> SEARCH
+      <div className="key-hint absolute bottom-5 left-[120px] z-30 hidden lg:block">
+        <kbd>←</kbd><kbd>→</kbd> SHELF · <kbd>SHIFT</kbd>+<kbd>←</kbd><kbd>→</kbd> AISLE · <kbd>/</kbd> SEARCH
       </div>
 
       {/* ---------- hover preview ---------- */}
@@ -580,15 +602,8 @@ export default function StoreFront({ onNavigate }) {
         </button>
       </div>
 
-      {/* ---------- tracking knob ---------- */}
-      <div className="fixed bottom-6 left-6 z-50">
-        <VcrTrackingKnob
-          decade={filter.decade}
-          minRating={filter.minRating}
-          onFilterChange={setFilter}
-          onStatic={setShowStatic}
-        />
-      </div>
+      {/* CRT pass over the whole store — sits under the controls, above the scenery */}
+      <div className="crt-overlay" />
 
       <div className={`vhs-static-overlay ${showStatic ? 'active' : ''}`}>
         <div className="vhs-static-noise" />
