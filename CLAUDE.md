@@ -52,6 +52,9 @@ npm run lint
   a full-width white strip across the store. Same class of bug as the one above.
 - **The hover preview lives in a fixed layer** (`.tape-preview-layer` in `StoreFront`), not
   inside the shelf — the shelf's `overflow-x: auto` would clip it.
+- **Don't animate the shelf scroll.** `scrollBy({behavior: 'smooth'})` is a no-op under
+  "reduce motion", and an rAF tween never runs in renderers that don't fire animation
+  frames; between them the arrow keys and paddles were dead. Assign `scrollLeft` directly.
 
 ## Known rough edges
 

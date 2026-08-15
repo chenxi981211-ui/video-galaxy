@@ -36,7 +36,7 @@ function ShelfUnit({ aisle, onSelectMovie, onHoverTape, onHoverEnd, scrollRef })
 
   if (!aisle.movies.length) {
     return (
-      <div className="shelf-case w-[min(1400px,86vw)] h-full">
+      <div className="shelf-case w-full max-w-[1400px] h-full">
         <div className="shelf-empty">
           <div className="shelf-empty-title">SHELF'S EMPTY</div>
           <div className="shelf-empty-sub">
@@ -53,7 +53,7 @@ function ShelfUnit({ aisle, onSelectMovie, onHoverTape, onHoverEnd, scrollRef })
     : `${aisle.title} · $1.99 · 2-DAY · BE KIND REWIND · `;
 
   return (
-    <div className="shelf-case w-[min(1400px,86vw)] h-full">
+    <div className="shelf-case w-full max-w-[1400px] h-full">
       {/* Aisle header board, the way a supermarket labels a run of shelving */}
       <div className="shelf-header">
         <span className="shelf-header-strip">{Array.from({ length: 14 }, () => aisle.title).join(' ★ ')}</span>
@@ -240,10 +240,17 @@ export default function StoreFront({ onNavigate }) {
     });
   }, [displayAisles.length, searchAisle]);
 
+  /**
+   * Plain assignment on purpose. `scrollBy({behavior: 'smooth'})` does nothing at all under
+   * "reduce motion", and an rAF tween is dead in renderers that don't run animation frames —
+   * between them the arrow keys and the paddles were both no-ops. Setting scrollLeft always
+   * works; the transition on the tapes keeps it from feeling abrupt.
+   */
   const scrollShelf = useCallback((direction) => {
     const el = shelfScrollRef.current;
     if (!el) return;
-    el.scrollBy({ left: direction * Math.max(320, el.clientWidth * 0.7), behavior: 'smooth' });
+    const distance = direction * Math.max(320, el.clientWidth * 0.7);
+    el.scrollLeft = Math.max(0, Math.min(el.scrollWidth - el.clientWidth, el.scrollLeft + distance));
   }, []);
 
   useEffect(() => {
@@ -402,7 +409,7 @@ export default function StoreFront({ onNavigate }) {
       </div>
 
       {/* ---------- search + filter readout ---------- */}
-      <div className="absolute top-[86px] inset-x-0 z-40 flex flex-col items-center gap-2 px-4">
+      <div className="absolute top-[88px] inset-x-0 z-40 flex flex-col items-center gap-2 px-4">
         <div className="store-search">
           <Search size={16} className="text-[#6a6080]" />
           <input
@@ -420,6 +427,10 @@ export default function StoreFront({ onNavigate }) {
           )}
         </div>
 
+      </div>
+
+      {/* Filter faceplate, parked on the left wall so it never sits on top of the shelves */}
+      <div className="fixed left-4 top-1/2 -translate-y-1/2 z-40">
         <VcrTrackingKnob
           decade={filter.decade}
           minRating={filter.minRating}
@@ -430,7 +441,10 @@ export default function StoreFront({ onNavigate }) {
       </div>
 
       {/* ---------- the aisle ---------- */}
-      <div className="absolute inset-x-0 z-10 flex flex-col items-center" style={{ top: '188px', bottom: '88px' }}>
+      <div
+        className="absolute inset-x-0 z-10 flex flex-col items-center"
+        style={{ top: '146px', bottom: '84px', paddingLeft: '172px', paddingRight: '104px' }}
+      >
         {/* Aisle sign */}
         <div className="flex items-center gap-4 mb-5 z-30">
           <button
@@ -469,11 +483,11 @@ export default function StoreFront({ onNavigate }) {
           </button>
 
           {shuffling ? (
-            <div className="shelf-case w-[min(1400px,86vw)] h-full flex items-center justify-center">
+            <div className="shelf-case w-full max-w-[1400px] h-full flex items-center justify-center">
               <div className="text-3xl text-white/25 animate-pulse tracking-[0.3em]">RESTOCKING SHELVES...</div>
             </div>
           ) : loadError ? (
-            <div className="shelf-case w-[min(1400px,86vw)] h-full">
+            <div className="shelf-case w-full max-w-[1400px] h-full">
               <div className="shelf-empty">
                 <div className="shelf-empty-title">OUT OF ORDER</div>
                 <div className="shelf-empty-sub">{loadError}</div>
@@ -487,7 +501,7 @@ export default function StoreFront({ onNavigate }) {
               initial={{ opacity: 0, x: 40 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.22 }}
-              className="h-full flex items-stretch justify-center"
+              className="h-full w-full min-w-0 flex items-stretch justify-center"
             >
               <ShelfUnit
                 aisle={activeAisle}

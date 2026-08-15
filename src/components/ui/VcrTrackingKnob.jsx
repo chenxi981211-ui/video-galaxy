@@ -82,7 +82,9 @@ export default function VcrTrackingKnob({ decade = 'all', minRating = 0, tapeCou
   };
 
   return (
-    <div className="tracking-bar">
+    <div className="tracking-panel">
+      <div className="tracking-panel-title">TRACKING CONTROL</div>
+
       {/* Dial */}
       <div className="tracking-dial-group">
         <div
@@ -106,7 +108,7 @@ export default function VcrTrackingKnob({ decade = 'all', minRating = 0, tapeCou
         >
           <span className="tracking-knob-mark" />
         </div>
-        <span className="tracking-label">TRACKING</span>
+        <span className="tracking-label">{DECADES[decadeIndex].long}</span>
       </div>
 
       {/* Decade */}
@@ -126,8 +128,6 @@ export default function VcrTrackingKnob({ decade = 'all', minRating = 0, tapeCou
         </div>
       </div>
 
-      <span className="tracking-divider" />
-
       {/* Rating */}
       <div className="tracking-group">
         <span className="tracking-group-label">RATING</span>
@@ -144,8 +144,6 @@ export default function VcrTrackingKnob({ decade = 'all', minRating = 0, tapeCou
           ))}
         </div>
       </div>
-
-      <span className="tracking-divider" />
 
       {/* Readout */}
       <div className="tracking-readout">

@@ -351,19 +351,28 @@ body {
 
 /* ========== Tracking bar (the store's filter faceplate) ========== */
 
-.tracking-bar {
+.tracking-panel {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
-  max-width: min(1180px, 96vw);
-  padding: 6px 14px;
+  gap: 9px;
+  width: 138px;
+  padding: 9px 10px 11px;
   background: linear-gradient(180deg, #171325 0%, #0c0a14 100%);
   border: 2px solid #3a3350;
-  border-radius: 6px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 28px rgba(0, 0, 0, 0.65);
+  border-radius: 7px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 34px rgba(0, 0, 0, 0.7);
   font-family: 'VT323', monospace;
+}
+
+.tracking-panel-title {
+  width: 100%;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #2e2842;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-align: center;
+  color: #7d739c;
 }
 
 .tracking-dial-group {
@@ -400,12 +409,18 @@ body {
 }
 
 .tracking-label {
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.18em;
   color: #6f6688;
 }
 
-.tracking-group { display: flex; align-items: center; gap: 8px; }
+.tracking-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
 
 .tracking-group-label {
   font-size: 13px;
@@ -413,11 +428,16 @@ body {
   color: #8b81a8;
 }
 
-.tracking-chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.tracking-chips {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  width: 100%;
+}
 
 .tracking-chip {
-  min-width: 40px;
-  padding: 2px 9px;
+  padding: 3px 4px;
+  text-align: center;
   font-family: 'VT323', monospace;
   font-size: 17px;
   letter-spacing: 0.06em;
@@ -441,8 +461,10 @@ body {
 .tracking-readout {
   display: flex;
   align-items: baseline;
+  justify-content: center;
   gap: 5px;
-  padding: 0 10px;
+  width: 100%;
+  padding: 1px 0;
   background: #05070a;
   border: 1px solid #2a2740;
   border-radius: 3px;
@@ -455,6 +477,7 @@ body {
 .tracking-readout-unit { font-size: 12px; letter-spacing: 0.14em; color: #3f8f61; }
 
 .tracking-reset {
+  width: 100%;
   font-family: 'VT323', monospace;
   font-size: 15px;
   letter-spacing: 0.14em;
@@ -1214,7 +1237,6 @@ body {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
-  scroll-behavior: smooth;
   overscroll-behavior-x: contain;
 }
 
