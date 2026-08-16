@@ -420,17 +420,22 @@ export default function StoreFront({ onNavigate }) {
       {/* ---------- storefront sign: shares the aisle's gutters so it lines up with the
                      category sign directly beneath it ---------- */}
       <div className="absolute top-3 inset-x-0 z-40 flex justify-center" style={AISLE_GUTTERS}>
-        {/* A neon tube bent into a rectangle with the name inside — the sign every rental
-            place had in the window. */}
-        <div className="neon-sign">
-          <h1 className="neon-sign-name">VIDEO GALAXY</h1>
-          <span className="neon-sign-rentals">VIDEO RENTALS</span>
+        {/* Chrome wordmark on a yellow triangle and a striped slab — the 80s/90s
+            video-store lockup. `data-text` drives the outline layer behind each word. */}
+        <div className="brand" role="img" aria-label="Video Galaxy — video rental">
+          <span className="brand-tri" aria-hidden="true" />
+          <span className="brand-slab" aria-hidden="true" />
+          <h1 className="brand-words">
+            <span className="brand-line brand-line-a" data-text="VIDEO">VIDEO</span>
+            <span className="brand-line brand-line-b" data-text="GALAXY">GALAXY</span>
+          </h1>
+          <span className="brand-tag" aria-hidden="true">VIDEO RENTAL</span>
         </div>
       </div>
 
       {/* ---------- search: only here when asked for ---------- */}
       {searchOpen && (
-        <div className="absolute top-[104px] inset-x-0 z-40 flex justify-center" style={AISLE_GUTTERS}>
+        <div className="absolute top-[116px] inset-x-0 z-40 flex justify-center" style={AISLE_GUTTERS}>
           <div className="store-search">
             <Search size={16} className="text-[#6a6080]" />
             <input

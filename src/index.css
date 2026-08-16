@@ -110,84 +110,133 @@ body {
   opacity: 0.7;
 }
 
-/* ========== Storefront neon sign ========== */
+/* ========== Storefront logo ========== */
 
 /*
- * A neon tube bent into a rounded rectangle with the store name glowing inside it.
- * The previous version was a boxed plate with a tiny cassette icon, which just read
- * as clutter at this size.
+ * The video-store lockup: chrome-bevelled type sitting on a yellow triangle and a
+ * striped purple slab. Built in CSS so it stays crisp at any size and re-colours with
+ * the rest of the theme — there's no image asset to ship or scale.
  */
-.neon-sign {
+.brand {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
-  padding: 8px 34px 9px;
-  border: 3px solid rgba(90, 170, 255, 0.95);
-  border-radius: 12px;
-  /* The tube itself: bright core, glow inside and out */
-  box-shadow:
-    0 0 6px rgba(90, 170, 255, 0.9),
-    0 0 18px rgba(60, 140, 255, 0.65),
-    0 0 44px rgba(40, 120, 255, 0.4),
-    inset 0 0 10px rgba(80, 160, 255, 0.35),
-    inset 0 0 26px rgba(40, 110, 255, 0.16);
-  background: radial-gradient(ellipse at 50% 50%, rgba(30, 20, 60, 0.45) 0%, rgba(12, 9, 22, 0.28) 70%, transparent 100%);
-  animation: neon-tube-hum 7s ease-in-out infinite;
+  justify-content: center;
+  padding: 7px 34px 9px;
+  transform: rotate(-2deg);
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.7));
 }
 
-/* Warm spill of light on the wall behind the sign */
-.neon-sign::before {
-  content: '';
+/* Yellow triangle wedge behind the type */
+.brand-tri {
   position: absolute;
-  inset: -34px -46px;
-  border-radius: 40px;
-  background: radial-gradient(ellipse at 50% 50%, rgba(255, 40, 90, 0.16) 0%, rgba(60, 120, 255, 0.09) 45%, transparent 72%);
-  pointer-events: none;
-  z-index: -1;
+  left: 2px;
+  top: -4px;
+  width: 258px;
+  height: 78px;
+  background: linear-gradient(165deg, #ffd24a 0%, #f7b322 55%, #e39a10 100%);
+  clip-path: polygon(0 0, 100% 46%, 30% 100%);
+  transform: rotate(-3deg);
+  z-index: 0;
 }
 
-.neon-sign-name {
+/* Striped slab, cyan-edged, tucked under the second word */
+.brand-slab {
+  position: absolute;
+  right: 0;
+  bottom: -2px;
+  width: 232px;
+  height: 52px;
+  background:
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0 2px, transparent 2px 5px),
+    linear-gradient(180deg, #4a1fb0 0%, #2d1180 100%);
+  border: 2px solid #35e0ff;
+  clip-path: polygon(7% 0, 100% 0, 93% 100%, 0 100%);
+  transform: rotate(3deg);
+  box-shadow: 0 0 16px rgba(53, 224, 255, 0.35);
+  z-index: 0;
+}
+
+.brand-words {
+  position: relative;
+  z-index: 2;
   margin: 0;
-  font-family: 'VT323', monospace;
-  font-size: 44px;
-  line-height: 0.92;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #fff2f6;
-  text-shadow:
-    0 0 4px #fff,
-    0 0 10px #ff2d6f,
-    0 0 22px #ff0055,
-    0 0 46px rgba(255, 0, 85, 0.75),
-    0 0 80px rgba(255, 0, 85, 0.4);
-  animation: neon-flicker 6s ease-in-out infinite;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 0.82;
 }
 
-.neon-sign-rentals {
-  font-family: 'VT323', monospace;
-  font-size: 17px;
-  letter-spacing: 0.44em;
-  text-indent: 0.44em; /* balance the trailing letter-space so it stays centred */
+/*
+ * The element carries the outline and the magenta offset; the chrome rides on ::after.
+ * It has to be this way round: `background-clip: text` paints the fill as the element's
+ * *background*, which is the bottom layer, so a pseudo-element behind it is impossible —
+ * an outline pseudo just buries the chrome.
+ */
+.brand-line {
+  position: relative;
+  font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', 'Arial Black', sans-serif;
+  font-size: 42px;
+  letter-spacing: 0.01em;
   text-transform: uppercase;
-  color: #eaf4ff;
+  transform: skewX(-8deg);
+  color: #0b1226;
+  -webkit-text-stroke: 6px #0b1226;
   text-shadow:
-    0 0 4px #fff,
-    0 0 10px #4aa8ff,
-    0 0 24px rgba(60, 140, 255, 0.8);
+    3px 3px 0 #ff2d8f,
+    5px 5px 0 rgba(0, 0, 0, 0.5);
 }
 
-@keyframes neon-tube-hum {
-  0%, 100% { opacity: 1; }
-  47% { opacity: 0.94; }
-  49% { opacity: 1; }
+.brand-line::after {
+  content: attr(data-text);
+  position: absolute;
+  left: 0;
+  top: 0;
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  /* Polished chrome: sky at the top, a hard horizon, steel below */
+  background: linear-gradient(
+    180deg,
+    #f2faff 0%,
+    #ffffff 16%,
+    #8fc2f0 40%,
+    #2f6fb5 50%,
+    #6ea8e0 54%,
+    #ffffff 78%,
+    #cfe6ff 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.brand-line-a { font-size: 37px; }
+.brand-line-b { font-size: 34px; margin-top: 1px; }
+
+/* Small rental tag under the mark, so the store still says what it is */
+.brand-tag {
+  position: relative;
+  z-index: 2;
+  margin-top: 3px;
+  padding: 0 9px;
+  background: #0b1226;
+  border: 1px solid rgba(53, 224, 255, 0.5);
+  font-family: 'VT323', monospace;
+  font-size: 11px;
+  letter-spacing: 0.38em;
+  text-indent: 0.38em;
+  color: #7fe3ff;
+  text-shadow: 0 0 8px rgba(53, 224, 255, 0.6);
 }
 
 @media (max-width: 1100px) {
-  .neon-sign { padding: 6px 22px 7px; }
-  .neon-sign-name { font-size: 32px; }
-  .neon-sign-rentals { font-size: 14px; letter-spacing: 0.3em; text-indent: 0.3em; }
+  .brand { padding: 9px 26px 11px; }
+  .brand-line-a { font-size: 32px; }
+  .brand-line-b { font-size: 29px; }
+  .brand-tri { width: 214px; height: 68px; }
+  .brand-slab { width: 196px; height: 46px; }
+  .brand-tag { font-size: 10px; }
 }
 
 /* ========== Neon Store Sign ========== */
@@ -1634,7 +1683,8 @@ body {
   background: rgba(10, 8, 20, 0.9);
   border: 2px solid #4a3d63;
   border-radius: 3px;
-  padding: 5px 10px;
+  /* Kept slim so it fits between the logo and the aisle sign */
+  padding: 3px 10px;
   box-shadow: 0 6px 26px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.05);
   transition: border-color 0.2s, box-shadow 0.2s;
 }
@@ -1650,7 +1700,8 @@ body {
   outline: none;
   color: #e6dff5;
   font-family: 'VT323', monospace;
-  font-size: 20px;
+  font-size: 18px;
+  line-height: 1.2;
   letter-spacing: 0.06em;
 }
 .store-search input::placeholder { color: #6a6080; }
