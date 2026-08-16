@@ -110,91 +110,84 @@ body {
   opacity: 0.7;
 }
 
-/* ========== Storefront sign ========== */
+/* ========== Storefront neon sign ========== */
 
-/* An illuminated box sign hung over the counter, not just floating text */
-.store-sign {
+/*
+ * A neon tube bent into a rounded rectangle with the store name glowing inside it.
+ * The previous version was a boxed plate with a tiny cassette icon, which just read
+ * as clutter at this size.
+ */
+.neon-sign {
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding: 7px 18px 7px 14px;
-  background: linear-gradient(180deg, #191428 0%, #0e0b18 60%, #0a0812 100%);
-  border: 3px solid #4b4066;
-  border-radius: 6px;
+  gap: 1px;
+  padding: 8px 34px 9px;
+  border: 3px solid rgba(90, 170, 255, 0.95);
+  border-radius: 12px;
+  /* The tube itself: bright core, glow inside and out */
   box-shadow:
-    0 10px 34px rgba(0, 0, 0, 0.75),
-    inset 0 1px 0 rgba(255, 255, 255, 0.09),
-    0 0 44px rgba(180, 0, 255, 0.16);
+    0 0 6px rgba(90, 170, 255, 0.9),
+    0 0 18px rgba(60, 140, 255, 0.65),
+    0 0 44px rgba(40, 120, 255, 0.4),
+    inset 0 0 10px rgba(80, 160, 255, 0.35),
+    inset 0 0 26px rgba(40, 110, 255, 0.16);
+  background: radial-gradient(ellipse at 50% 50%, rgba(30, 20, 60, 0.45) 0%, rgba(12, 9, 22, 0.28) 70%, transparent 100%);
+  animation: neon-tube-hum 7s ease-in-out infinite;
 }
 
-/* Mounting brackets bolting it to the ceiling */
-.store-sign-bracket {
+/* Warm spill of light on the wall behind the sign */
+.neon-sign::before {
+  content: '';
   position: absolute;
-  top: -10px;
-  width: 3px;
-  height: 10px;
-  background: linear-gradient(180deg, #6b6382, #332d47);
-}
-.store-sign-bracket-l { left: 28px; }
-.store-sign-bracket-r { right: 28px; }
-
-.store-sign-logo {
-  width: 52px;
-  height: 33px;
-  flex-shrink: 0;
-  filter: drop-shadow(0 0 8px rgba(255, 0, 255, 0.35));
+  inset: -34px -46px;
+  border-radius: 40px;
+  background: radial-gradient(ellipse at 50% 50%, rgba(255, 40, 90, 0.16) 0%, rgba(60, 120, 255, 0.09) 45%, transparent 72%);
+  pointer-events: none;
+  z-index: -1;
 }
 
-.store-sign-words { display: flex; flex-direction: column; line-height: 1; }
-
-.store-sign-name {
-  font-family: 'VT323', monospace;
-  font-size: 40px;
-  line-height: 0.95;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+.neon-sign-name {
   margin: 0;
-}
-
-.store-sign-sub {
   font-family: 'VT323', monospace;
-  font-size: 12px;
-  letter-spacing: 0.36em;
+  font-size: 44px;
+  line-height: 0.92;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  margin-top: 1px;
+  color: #fff2f6;
+  text-shadow:
+    0 0 4px #fff,
+    0 0 10px #ff2d6f,
+    0 0 22px #ff0055,
+    0 0 46px rgba(255, 0, 85, 0.75),
+    0 0 80px rgba(255, 0, 85, 0.4);
+  animation: neon-flicker 6s ease-in-out infinite;
 }
 
-/* The little OPEN light every rental place had in the window */
-.store-sign-open {
-  flex-shrink: 0;
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-  padding: 0 9px;
-  margin-left: 2px;
-  border: 2px solid rgba(255, 60, 60, 0.55);
-  border-radius: 3px;
+.neon-sign-rentals {
   font-family: 'VT323', monospace;
-  font-size: 15px;
-  letter-spacing: 0.18em;
-  color: #ff5a5a;
-  text-shadow: 0 0 8px rgba(255, 60, 60, 0.75);
-  box-shadow: inset 0 0 12px rgba(255, 60, 60, 0.16), 0 0 14px rgba(255, 60, 60, 0.14);
-  animation: open-buzz 5s ease-in-out infinite;
+  font-size: 17px;
+  letter-spacing: 0.44em;
+  text-indent: 0.44em; /* balance the trailing letter-space so it stays centred */
+  text-transform: uppercase;
+  color: #eaf4ff;
+  text-shadow:
+    0 0 4px #fff,
+    0 0 10px #4aa8ff,
+    0 0 24px rgba(60, 140, 255, 0.8);
 }
 
-@keyframes open-buzz {
-  0%, 92%, 100% { opacity: 1; }
-  94% { opacity: 0.45; }
-  96% { opacity: 1; }
-  97% { opacity: 0.6; }
+@keyframes neon-tube-hum {
+  0%, 100% { opacity: 1; }
+  47% { opacity: 0.94; }
+  49% { opacity: 1; }
 }
 
 @media (max-width: 1100px) {
-  .store-sign-name { font-size: 30px; }
-  .store-sign-logo { width: 40px; height: 26px; }
-  .store-sign-open { display: none; }
+  .neon-sign { padding: 6px 22px 7px; }
+  .neon-sign-name { font-size: 32px; }
+  .neon-sign-rentals { font-size: 14px; letter-spacing: 0.3em; text-indent: 0.3em; }
 }
 
 /* ========== Neon Store Sign ========== */

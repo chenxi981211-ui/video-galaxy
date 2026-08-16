@@ -20,23 +20,6 @@ const VISIBLE_ROWS = 2;
  */
 const AISLE_GUTTERS = { paddingLeft: '172px', paddingRight: '104px' };
 
-/** Store logo: a VHS cassette, which is the only logo a rental place needs. */
-function VhsLogo() {
-  return (
-    <svg className="store-sign-logo" viewBox="0 0 64 40" role="img" aria-label="VHS cassette">
-      <rect x="1.5" y="1.5" width="61" height="37" rx="3" fill="#15121d" stroke="#4b4363" strokeWidth="2" />
-      <rect x="7" y="7" width="50" height="19" rx="2" fill="#0b0910" stroke="#332c45" />
-      <circle cx="21" cy="16.5" r="6.5" fill="#221c30" stroke="#5b5278" />
-      <circle cx="43" cy="16.5" r="6.5" fill="#221c30" stroke="#5b5278" />
-      <circle cx="21" cy="16.5" r="2.2" fill="var(--color-neon-pink)" />
-      <circle cx="43" cy="16.5" r="2.2" fill="var(--color-neon-blue)" />
-      {/* the tape spooled between the reels */}
-      <path d="M21 23 h22" stroke="#3d3555" strokeWidth="2.5" />
-      <rect x="7" y="30" width="24" height="4" rx="1" fill="#2a2340" />
-      <rect x="35" y="30" width="22" height="4" rx="1" fill="#2a2340" />
-    </svg>
-  );
-}
 
 /** Fill each board to the width of the unit, then start the next one underneath. */
 function intoRows(movies, perRow) {
@@ -411,19 +394,12 @@ export default function StoreFront({ onNavigate }) {
 
       {/* ---------- storefront sign: shares the aisle's gutters so it lines up with the
                      category sign directly beneath it ---------- */}
-      <div className="absolute top-2 inset-x-0 z-40 flex justify-center" style={AISLE_GUTTERS}>
-        <div className="store-sign">
-          <span className="store-sign-bracket store-sign-bracket-l" aria-hidden="true" />
-          <span className="store-sign-bracket store-sign-bracket-r" aria-hidden="true" />
-
-          <VhsLogo />
-
-          <div className="store-sign-words">
-            <h1 className="store-sign-name neon-sign-text">VIDEO GALAXY</h1>
-            <div className="store-sign-sub neon-sign-sub">VIDEO RENTAL · OPEN LATE</div>
-          </div>
-
-          <div className="store-sign-open" aria-hidden="true">OPEN</div>
+      <div className="absolute top-3 inset-x-0 z-40 flex justify-center" style={AISLE_GUTTERS}>
+        {/* A neon tube bent into a rectangle with the name inside — the sign every rental
+            place had in the window. */}
+        <div className="neon-sign">
+          <h1 className="neon-sign-name">VIDEO GALAXY</h1>
+          <span className="neon-sign-rentals">VIDEO RENTALS</span>
         </div>
       </div>
 
