@@ -95,9 +95,21 @@ npm run lint
   "reduce motion", and an rAF tween never runs in renderers that don't fire animation
   frames; between them the arrow keys and paddles were dead. Assign `scrollLeft` directly.
 
+## Deploying
+
+Push to `main` and `.github/workflows/deploy.yml` publishes to GitHub Pages at
+https://chenxi981211-ui.github.io/video-galaxy/. Two things bite on a project site:
+
+- **Vite's `base` only rewrites HTML and CSS URLs**, not string literals in JSX. Anything
+  in `public/` referenced from a component must go through `import.meta.env.BASE_URL` —
+  a bare `/gary-avatar.png` resolves to the domain root and 404s.
+- **`og:image` has to be an absolute URL.** A leading slash gets the base prefix but no
+  host, which crawlers can't resolve.
+
 ## Known rough edges
 
-- TMDB key is hardcoded as a fallback in `src/lib/tmdb.js` and duplicated in `tmdb-test.js`.
+- The TMDB key is public by construction: it's a browser-only app, so whatever key builds
+  the site sits in the shipped bundle. Only a server-side proxy would actually hide it.
 - `npm run lint` reports ~12 errors, all pre-existing patterns: several are a false-positive
   "'motion' is defined but never used" (the rule misses JSX member expressions), the rest are
   `setState` in effects in `SessionContext`/`BargainBin` and fast-refresh export warnings.
