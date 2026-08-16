@@ -71,8 +71,10 @@ Movie titles in his replies are clickable: they look the film up and open its ta
 
 ## Browsing
 
-- **Aisles** — eight genre aisles filed spine-out, plus a Clerk's Picks endcap that fronts
-  its boxes; two loaded shelves each (~60 tapes per aisle), scrolling horizontally.
+- **Aisles** — eight genre aisles plus a **Cult & Indie** aisle, all filed spine-out, and a
+  Clerk's Picks endcap that fronts its boxes. ~100 tapes per aisle across several shelves.
+- **Shelves stack vertically.** Each board fills the width of the unit; the pager on the
+  right (or `↑`/`↓`) slides the unit to the shelf above or below within the same aisle.
 - **Stickers** — tapes get one shop sticker derived from their TMDB numbers: NEW RELEASE,
   FAN FAVOURITE, AWARD WINNER, CULT CLASSIC, MOST RENTED or STAFF PICK (see `badgeFor` in
   `VhsTape.jsx`).
@@ -86,8 +88,8 @@ Movie titles in his replies are clickable: they look the film up and open its ta
 
 | Key | Action |
 | --- | --- |
-| `←` `→` | scroll the shelf |
-| `Shift` + `←` `→` | previous / next aisle |
+| `←` `→` | previous / next aisle |
+| `↑` `↓` | shelf above / below in this aisle |
 | `1`–`9` | jump to an aisle |
 | `/` | focus search |
 | `Esc` | clear search / close a tape |

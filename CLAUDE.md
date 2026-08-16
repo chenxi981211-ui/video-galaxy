@@ -72,6 +72,12 @@ npm run lint
   a full-width white strip across the store. Same class of bug as the one above.
 - **The hover preview lives in a fixed layer** (`.tape-preview-layer` in `StoreFront`), not
   inside the shelf — the shelf's `overflow-x: auto` would clip it.
+- **The shelf scrolls vertically, one board at a time.** Rows are `flex: 0 0 50%` of the
+  scroll box so exactly two boards show; `perRow` is measured from the container width with
+  a ResizeObserver rather than hardcoded.
+- **This renderer dispatches no `scroll` events for programmatic scrolls**, so the pager's
+  enabled state is computed right after assigning `scrollTop`, not from a listener. The
+  listener is still attached for real wheel scrolling.
 - **Don't animate the shelf scroll.** `scrollBy({behavior: 'smooth'})` is a no-op under
   "reduce motion", and an rAF tween never runs in renderers that don't fire animation
   frames; between them the arrow keys and paddles were dead. Assign `scrollLeft` directly.

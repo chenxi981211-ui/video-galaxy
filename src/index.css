@@ -110,6 +110,93 @@ body {
   opacity: 0.7;
 }
 
+/* ========== Storefront sign ========== */
+
+/* An illuminated box sign hung over the counter, not just floating text */
+.store-sign {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 18px 7px 14px;
+  background: linear-gradient(180deg, #191428 0%, #0e0b18 60%, #0a0812 100%);
+  border: 3px solid #4b4066;
+  border-radius: 6px;
+  box-shadow:
+    0 10px 34px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 0 44px rgba(180, 0, 255, 0.16);
+}
+
+/* Mounting brackets bolting it to the ceiling */
+.store-sign-bracket {
+  position: absolute;
+  top: -10px;
+  width: 3px;
+  height: 10px;
+  background: linear-gradient(180deg, #6b6382, #332d47);
+}
+.store-sign-bracket-l { left: 28px; }
+.store-sign-bracket-r { right: 28px; }
+
+.store-sign-logo {
+  width: 52px;
+  height: 33px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 8px rgba(255, 0, 255, 0.35));
+}
+
+.store-sign-words { display: flex; flex-direction: column; line-height: 1; }
+
+.store-sign-name {
+  font-family: 'VT323', monospace;
+  font-size: 40px;
+  line-height: 0.95;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.store-sign-sub {
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  letter-spacing: 0.36em;
+  text-transform: uppercase;
+  margin-top: 1px;
+}
+
+/* The little OPEN light every rental place had in the window */
+.store-sign-open {
+  flex-shrink: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding: 0 9px;
+  margin-left: 2px;
+  border: 2px solid rgba(255, 60, 60, 0.55);
+  border-radius: 3px;
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  letter-spacing: 0.18em;
+  color: #ff5a5a;
+  text-shadow: 0 0 8px rgba(255, 60, 60, 0.75);
+  box-shadow: inset 0 0 12px rgba(255, 60, 60, 0.16), 0 0 14px rgba(255, 60, 60, 0.14);
+  animation: open-buzz 5s ease-in-out infinite;
+}
+
+@keyframes open-buzz {
+  0%, 92%, 100% { opacity: 1; }
+  94% { opacity: 0.45; }
+  96% { opacity: 1; }
+  97% { opacity: 0.6; }
+}
+
+@media (max-width: 1100px) {
+  .store-sign-name { font-size: 30px; }
+  .store-sign-logo { width: 40px; height: 26px; }
+  .store-sign-open { display: none; }
+}
+
 /* ========== Neon Store Sign ========== */
 
 .neon-sign-text {
@@ -1286,10 +1373,12 @@ body {
 
 .shelf-row {
   position: relative;
-  flex: 1 1 0;
+  /* Exactly two boards fill the unit; everything else waits below the fold */
+  flex: 0 0 50%;
   min-height: 0;
   display: flex;
   align-items: flex-end;
+  scroll-snap-align: start;
 }
 
 /* Aisle header board across the top of the unit */
@@ -1357,15 +1446,14 @@ body {
 .shelf-tapes {
   position: relative;
   z-index: 3;
+  width: 100%;
   height: 100%;
   box-sizing: border-box;
   display: flex;
   align-items: flex-end;
+  justify-content: center;
   gap: 3px;
   padding: 0 22px 14px;
-  min-width: max-content;
-  /* Centres a short row without clipping a long one (justify-content would clip) */
-  margin: 0 auto;
 }
 
 .shelf-scroll {
@@ -1373,19 +1461,14 @@ body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
-  overscroll-behavior-x: contain;
+  /* The unit scrolls vertically now — one board at a time, same aisle */
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  scroll-snap-type: y proximity;
+  overscroll-behavior-y: contain;
 }
-
-.shelf-scroll::-webkit-scrollbar { height: 10px; }
-.shelf-scroll::-webkit-scrollbar-track { background: #1a1008; }
-.shelf-scroll::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #6b4c35, #3a2415);
-  border-radius: 5px;
-}
-.shelf-scroll::-webkit-scrollbar-thumb:hover { background: #8a6244; }
+.shelf-scroll::-webkit-scrollbar { width: 0; height: 0; }
 
 /* Hanging aisle sign */
 .aisle-sign {
@@ -1435,29 +1518,50 @@ body {
   color: #b9b0c8;
 }
 
-/* Shelf paddles — overlaid inside the unit, not floating off at the screen edge */
-.shelf-paddle {
+/* Shelf pager — climb up and down the unit within one aisle */
+.shelf-pager {
   position: absolute;
+  right: 10px;
   top: 50%;
   transform: translateY(-50%);
-  z-index: 8;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 4px;
+  background: linear-gradient(180deg, rgba(10, 8, 18, 0.92), rgba(10, 8, 18, 0.78));
+  border: 2px solid #55456f;
+  border-radius: 4px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+}
+
+.shelf-pager button {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 78px;
-  background: linear-gradient(180deg, rgba(10, 8, 18, 0.9), rgba(10, 8, 18, 0.7));
-  border: 2px solid #55456f;
+  width: 34px;
+  height: 30px;
+  background: transparent;
+  border: 0;
   color: #d6cbe8;
   cursor: pointer;
-  opacity: 0.55;
-  transition: opacity 0.15s, border-color 0.15s, color 0.15s;
+  border-radius: 3px;
+  transition: color 0.15s, background 0.15s;
 }
-.shelf-paddle:hover {
-  opacity: 1;
-  border-color: var(--color-neon-yellow);
+.shelf-pager button:hover:not(:disabled) {
   color: var(--color-neon-yellow);
+  background: rgba(255, 220, 0, 0.12);
 }
+.shelf-pager button:disabled { opacity: 0.22; cursor: default; }
+
+.shelf-pager-count {
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: #7d739c;
+}
+.shelf-pager-count::before { content: '⌁'; margin-right: 2px; opacity: 0.6; }
 
 /* Aisle paging arrows */
 .aisle-arrow {

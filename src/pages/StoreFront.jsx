@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import { motion } from 'framer-motion';
 import VhsTape, { VhsCase, VhsFace } from '../components/ui/VhsTape';
 import { fetchAllAisles, searchMovies, DECADES, getDecade } from '../lib/tmdb';
-import { Map, Heart, ChevronLeft, ChevronRight, RefreshCw, Search, X } from 'lucide-react';
+import { Map, Heart, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, RefreshCw, Search, X } from 'lucide-react';
 import TapeDetailsModal from '../components/ui/TapeDetailsModal';
 import SullenClerkChat from '../components/features/SullenClerkChat';
 import BargainBin from '../components/features/BargainBin';
@@ -10,22 +10,73 @@ import GroupRentalBasket from '../components/features/GroupRentalBasket';
 import VcrTrackingKnob from '../components/ui/VcrTrackingKnob';
 import { useWishlist } from '../context/WishlistContext';
 
-const SHELF_ROWS = 2;
+/** Two shelf boards are visible at a time; the rest of the unit is below the fold. */
+const VISIBLE_ROWS = 2;
 
-/** Split an aisle's tapes across the shelf boards, keeping the rows even. */
-function intoRows(movies, rowCount = SHELF_ROWS) {
-  const perRow = Math.ceil(movies.length / rowCount);
-  return Array.from({ length: rowCount }, (_, i) => movies.slice(i * perRow, (i + 1) * perRow))
-    .filter(row => row.length > 0);
+/**
+ * The aisle reserves room for the filter panel on the left and the button stack on the
+ * right. The store sign and the search bar use the same gutters so everything down the
+ * middle of the screen shares one centre line.
+ */
+const AISLE_GUTTERS = { paddingLeft: '172px', paddingRight: '104px' };
+
+/** Store logo: a VHS cassette, which is the only logo a rental place needs. */
+function VhsLogo() {
+  return (
+    <svg className="store-sign-logo" viewBox="0 0 64 40" role="img" aria-label="VHS cassette">
+      <rect x="1.5" y="1.5" width="61" height="37" rx="3" fill="#15121d" stroke="#4b4363" strokeWidth="2" />
+      <rect x="7" y="7" width="50" height="19" rx="2" fill="#0b0910" stroke="#332c45" />
+      <circle cx="21" cy="16.5" r="6.5" fill="#221c30" stroke="#5b5278" />
+      <circle cx="43" cy="16.5" r="6.5" fill="#221c30" stroke="#5b5278" />
+      <circle cx="21" cy="16.5" r="2.2" fill="var(--color-neon-pink)" />
+      <circle cx="43" cy="16.5" r="2.2" fill="var(--color-neon-blue)" />
+      {/* the tape spooled between the reels */}
+      <path d="M21 23 h22" stroke="#3d3555" strokeWidth="2.5" />
+      <rect x="7" y="30" width="24" height="4" rx="1" fill="#2a2340" />
+      <rect x="35" y="30" width="22" height="4" rx="1" fill="#2a2340" />
+    </svg>
+  );
 }
 
-function ShelfUnit({ aisle, onSelectMovie, onHoverTape, onHoverEnd, scrollRef }) {
+/** Fill each board to the width of the unit, then start the next one underneath. */
+function intoRows(movies, perRow) {
+  if (perRow < 1) return [movies];
+  const rows = [];
+  for (let i = 0; i < movies.length; i += perRow) rows.push(movies.slice(i, i + perRow));
+  return rows;
+}
+
+function ShelfUnit({ aisle, onSelectMovie, onHoverTape, onHoverEnd, scrollRef, onRowCount }) {
   // The endcap fronts its boxes; the aisles file them spine-out, like a real store.
   const faceOut = !!aisle.isPicks;
-  const rows = useMemo(
-    () => intoRows(aisle.movies, faceOut ? 2 : SHELF_ROWS),
-    [aisle.movies, faceOut]
-  );
+  const [perRow, setPerRow] = useState(faceOut ? 7 : 24);
+
+  // How many tapes fit on one board depends on the window, so measure rather than guess.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return undefined;
+
+    const measure = () => {
+      const root = getComputedStyle(document.documentElement);
+      const spineW = parseFloat(root.getPropertyValue('--spine-w')) || 40;
+      const spineH = parseFloat(root.getPropertyValue('--spine-h')) || 220;
+      // A fronted box is 2:3 of the row height; a spine is just its own width.
+      const tapeWidth = faceOut ? ((spineH - 14) * (2 / 3)) + 14 : spineW + 3;
+      const usable = el.clientWidth - 48; // shelf padding either side
+      setPerRow(Math.max(3, Math.floor(usable / tapeWidth)));
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [faceOut, scrollRef, aisle.id]);
+
+  const rows = useMemo(() => intoRows(aisle.movies, perRow), [aisle.movies, perRow]);
+
+  // The parent tracks the scroll position itself; it just needs to know how many boards
+  // this aisle ended up with.
+  useEffect(() => { onRowCount?.(rows.length); }, [rows.length, onRowCount]);
 
   if (!aisle.movies.length) {
     return (
@@ -77,7 +128,9 @@ function ShelfUnit({ aisle, onSelectMovie, onHoverTape, onHoverEnd, scrollRef })
               ))}
             </div>
             <div className="shelf-board">
-              <span className="shelf-rail">{Array.from({ length: 12 }, () => railText).join('')}</span>
+              <span className="shelf-rail">
+                {`SHELF ${rowIndex + 1} · `}{Array.from({ length: 12 }, () => railText).join('')}
+              </span>
             </div>
           </div>
         ))}
@@ -100,6 +153,7 @@ export default function StoreFront({ onNavigate }) {
   const [currentAisle, setCurrentAisle] = useState(0);
   const [preview, setPreview] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [shelfState, setShelfState] = useState({ atTop: true, atBottom: true, rowCount: 0 });
 
   // Filters are pushed into the TMDB query, so a shelf under "70s" really is 70s tapes.
   const [filter, setFilter] = useState({ decade: 'all', minRating: 0 });
@@ -207,11 +261,6 @@ export default function StoreFront({ onNavigate }) {
 
   const activeAisle = searchAisle || displayAisles[Math.min(currentAisle, displayAisles.length - 1)] || null;
 
-  useEffect(() => {
-    // A new aisle should start at the left-hand end of the shelf.
-    shelfScrollRef.current?.scrollTo({ left: 0, behavior: 'auto' });
-  }, [activeAisle?.id]);
-
   /* ---------------- navigation ---------------- */
 
   const changeAisle = useCallback((direction) => {
@@ -225,17 +274,46 @@ export default function StoreFront({ onNavigate }) {
   }, [displayAisles.length, searchAisle]);
 
   /**
-   * Plain assignment on purpose. `scrollBy({behavior: 'smooth'})` does nothing at all under
-   * "reduce motion", and an rAF tween is dead in renderers that don't run animation frames —
-   * between them the arrow keys and the paddles were both no-ops. Setting scrollLeft always
-   * works; the transition on the tapes keeps it from feeling abrupt.
+   * Move the unit one board at a time, revealing the shelf above or below within the same
+   * aisle. Plain assignment on purpose: `scrollBy({behavior:'smooth'})` does nothing under
+   * "reduce motion", and an rAF tween is dead in renderers that don't run animation frames.
    */
+  const syncShelfState = useCallback(() => {
+    const el = shelfScrollRef.current;
+    if (!el) return;
+    setShelfState(prev => ({
+      ...prev,
+      atTop: el.scrollTop <= 2,
+      atBottom: el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
+    }));
+  }, []);
+
   const scrollShelf = useCallback((direction) => {
     const el = shelfScrollRef.current;
     if (!el) return;
-    const distance = direction * Math.max(320, el.clientWidth * 0.7);
-    el.scrollLeft = Math.max(0, Math.min(el.scrollWidth - el.clientWidth, el.scrollLeft + distance));
-  }, []);
+    const rowHeight = el.clientHeight / VISIBLE_ROWS;
+    el.scrollTop = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + direction * rowHeight));
+    syncShelfState();
+  }, [syncShelfState]);
+
+  const handleRowCount = useCallback((rowCount) => {
+    setShelfState(prev => ({ ...prev, rowCount }));
+    syncShelfState();
+  }, [syncShelfState]);
+
+  // Wheel and trackpad scrolling still emit events in a normal browser; keep them in sync.
+  useEffect(() => {
+    const el = shelfScrollRef.current;
+    if (!el) return undefined;
+    el.addEventListener('scroll', syncShelfState, { passive: true });
+    return () => el.removeEventListener('scroll', syncShelfState);
+  }, [syncShelfState, shelfState.rowCount]);
+
+  // A new aisle starts at the top board of the unit.
+  useEffect(() => {
+    if (shelfScrollRef.current) shelfScrollRef.current.scrollTop = 0;
+    syncShelfState();
+  }, [activeAisle?.id, syncShelfState]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -253,8 +331,11 @@ export default function StoreFront({ onNavigate }) {
       }
       if (typing) return;
 
-      if (e.key === 'ArrowRight') { e.shiftKey ? changeAisle(1) : scrollShelf(1); }
-      else if (e.key === 'ArrowLeft') { e.shiftKey ? changeAisle(-1) : scrollShelf(-1); }
+      // Left/right walks the aisles, up/down climbs the shelves within one.
+      if (e.key === 'ArrowRight') { e.preventDefault(); changeAisle(1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); changeAisle(-1); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); scrollShelf(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); scrollShelf(-1); }
       else if (/^[1-9]$/.test(e.key)) {
         const index = parseInt(e.key, 10) - 1;
         if (index < displayAisles.length) { closeSearch(); setCurrentAisle(index); }
@@ -264,13 +345,6 @@ export default function StoreFront({ onNavigate }) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [changeAisle, scrollShelf, displayAisles.length, searchOpen, openSearch, closeSearch]);
-
-  // Horizontal trackpad swipes scroll the shelf; that's what the gesture means here.
-  const handleWheel = useCallback((e) => {
-    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && shelfScrollRef.current) {
-      shelfScrollRef.current.scrollLeft += e.deltaX;
-    }
-  }, []);
 
   /* ---------------- hover preview ---------------- */
 
@@ -319,7 +393,7 @@ export default function StoreFront({ onNavigate }) {
   const tapeCount = activeAisle?.movies.length || 0;
 
   return (
-    <div className="fixed inset-0 overflow-hidden select-none" style={{ background: '#0d0a1a' }} onWheel={handleWheel}>
+    <div className="fixed inset-0 overflow-hidden select-none" style={{ background: '#0d0a1a' }}>
       {/* ---------- clean store interior — bare walls, no clutter ---------- */}
       <div className="absolute inset-0 store-brick-wall opacity-95" />
       <div className="absolute bottom-0 left-0 right-0 h-[36%] store-wood-panel" />
@@ -335,19 +409,27 @@ export default function StoreFront({ onNavigate }) {
       }} />
       <div className="absolute top-0 left-0 right-0 h-1 neon-tube-purple" />
 
-      {/* ---------- marquee ---------- */}
-      <div className="absolute top-2 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center">
-        <h1 className="neon-sign-text text-4xl md:text-5xl font-black tracking-[0.15em] uppercase" style={{ fontFamily: "'VT323', monospace" }}>
-          VIDEO GALAXY
-        </h1>
-        <div className="neon-sign-sub text-xs md:text-sm tracking-[0.5em] uppercase" style={{ fontFamily: "'VT323', monospace" }}>
-          ★ OPEN LATE ★ 10,000+ TITLES ★
+      {/* ---------- storefront sign: shares the aisle's gutters so it lines up with the
+                     category sign directly beneath it ---------- */}
+      <div className="absolute top-2 inset-x-0 z-40 flex justify-center" style={AISLE_GUTTERS}>
+        <div className="store-sign">
+          <span className="store-sign-bracket store-sign-bracket-l" aria-hidden="true" />
+          <span className="store-sign-bracket store-sign-bracket-r" aria-hidden="true" />
+
+          <VhsLogo />
+
+          <div className="store-sign-words">
+            <h1 className="store-sign-name neon-sign-text">VIDEO GALAXY</h1>
+            <div className="store-sign-sub neon-sign-sub">VIDEO RENTAL · OPEN LATE</div>
+          </div>
+
+          <div className="store-sign-open" aria-hidden="true">OPEN</div>
         </div>
       </div>
 
       {/* ---------- search: only here when asked for ---------- */}
       {searchOpen && (
-        <div className="absolute top-[86px] inset-x-0 z-40 flex justify-center px-4">
+        <div className="absolute top-[104px] inset-x-0 z-40 flex justify-center" style={AISLE_GUTTERS}>
           <div className="store-search">
             <Search size={16} className="text-[#6a6080]" />
             <input
@@ -385,7 +467,7 @@ export default function StoreFront({ onNavigate }) {
       {/* ---------- the aisle ---------- */}
       <div
         className="absolute inset-x-0 z-10 flex flex-col items-center"
-        style={{ top: '146px', bottom: '84px', paddingLeft: '172px', paddingRight: '104px' }}
+        style={{ top: '150px', bottom: '84px', ...AISLE_GUTTERS }}
       >
         {/* Aisle sign */}
         <div className="flex items-center gap-4 mb-5 z-30">
@@ -418,11 +500,8 @@ export default function StoreFront({ onNavigate }) {
           </button>
         </div>
 
-        {/* Shelf + horizontal paddles */}
+        {/* Shelf + vertical pagers */}
         <div className="relative flex items-stretch justify-center z-20 w-full flex-1 min-h-0">
-          <button className="shelf-paddle left-2" onClick={() => scrollShelf(-1)} aria-label="Scroll shelf left">
-            <ChevronLeft size={26} />
-          </button>
 
           {shuffling ? (
             <div className="shelf-case w-full max-w-[1400px] h-full flex items-center justify-center">
@@ -451,13 +530,33 @@ export default function StoreFront({ onNavigate }) {
                 onSelectMovie={setSelectedMovie}
                 onHoverTape={handleHoverTape}
                 onHoverEnd={handleHoverEnd}
+                onRowCount={handleRowCount}
               />
             </motion.div>
           ) : null}
 
-          <button className="shelf-paddle right-2" onClick={() => scrollShelf(1)} aria-label="Scroll shelf right">
-            <ChevronRight size={26} />
-          </button>
+          {/* Climb the unit: each press slides to the shelf above or below, same aisle */}
+          {shelfState.rowCount > VISIBLE_ROWS && (
+            <div className="shelf-pager">
+              <button
+                onClick={() => scrollShelf(-1)}
+                disabled={shelfState.atTop}
+                aria-label="Shelf above"
+                title="Shelf above (↑)"
+              >
+                <ChevronUp size={22} />
+              </button>
+              <span className="shelf-pager-count">{shelfState.rowCount}</span>
+              <button
+                onClick={() => scrollShelf(1)}
+                disabled={shelfState.atBottom}
+                aria-label="Shelf below"
+                title="Shelf below (↓)"
+              >
+                <ChevronDown size={22} />
+              </button>
+            </div>
+          )}
         </div>
 
       </div>
@@ -476,7 +575,7 @@ export default function StoreFront({ onNavigate }) {
       </button>
 
       <div className="key-hint absolute bottom-5 left-[120px] z-30 hidden lg:block">
-        <kbd>←</kbd><kbd>→</kbd> SHELF · <kbd>SHIFT</kbd>+<kbd>←</kbd><kbd>→</kbd> AISLE · <kbd>/</kbd> SEARCH
+        <kbd>←</kbd><kbd>→</kbd> AISLE · <kbd>↑</kbd><kbd>↓</kbd> SHELF · <kbd>1</kbd>–<kbd>9</kbd> JUMP · <kbd>/</kbd> SEARCH
       </div>
 
       {/* ---------- hover preview ---------- */}

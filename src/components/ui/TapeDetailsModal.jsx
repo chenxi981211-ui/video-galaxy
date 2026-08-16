@@ -176,7 +176,9 @@ export default function TapeDetailsModal({ movie, onClose, onSelect }) {
 
                   <div className="bg-[#1a0f0a] text-white p-4 rounded mb-6 transform -rotate-1 shadow-md">
                     <h4 className="font-black text-xs text-[var(--color-neon-yellow)] uppercase mb-3 tracking-widest">If you liked this, rent:</h4>
-                    <div className="flex gap-4 overflow-x-auto pb-2 custom-scroll">
+                    {/* The match badge sits on the poster's top edge, so the scroller needs
+                        headroom — it used to be sliced off by the overflow box. */}
+                    <div className="flex gap-4 overflow-x-auto overflow-y-hidden pt-3 pb-3 px-1 custom-scroll">
                       {details.similar?.length > 0 ? (
                         details.similar.map(sim => (
                           <div 
@@ -201,7 +203,7 @@ export default function TapeDetailsModal({ movie, onClose, onSelect }) {
                                 {sim.title}
                               </div>
                             )}
-                            <div className="absolute -top-2 -right-2 bg-[var(--color-neon-pink)] text-white text-[0.6rem] font-black px-1.5 py-0.5 rounded shadow-lg transform rotate-3 outline outline-2 outline-black">
+                            <div className="absolute -top-2 left-1/2 -translate-x-1/2 bg-[var(--color-neon-pink)] text-white text-[0.6rem] font-black px-2 py-0.5 rounded shadow-lg transform rotate-3 outline outline-2 outline-black whitespace-nowrap">
                               {sim.match}% MATCH
                             </div>
                             <p className="text-[0.65rem] font-bold mt-1.5 text-center truncate px-1 text-white/90 group-hover:text-[var(--color-neon-yellow)]" title={sim.title}>{sim.title}</p>

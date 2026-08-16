@@ -118,14 +118,50 @@ export async function discoverMovies({ genres = [], decade = 'all', minRating = 
   return (data.results || []).map(mapMovie).slice(0, limit);
 }
 
-const AISLE_PAGES = 3; // ~60 tapes per aisle so the shelves are actually full
+const AISLE_PAGES = 5; // ~100 tapes per aisle, enough to fill several shelves deep
+
+/**
+ * The cult aisle. TMDB has no "cult" genre, so it's defined the way a video store would:
+ * well-reviewed films that comparatively few people have rated — the stuff a clerk
+ * evangelises about. The vote-count ceiling is what keeps blockbusters out.
+ */
+export async function fetchCultMovies({ decade = 'all', minRating = 0, page = 1 } = {}) {
+  const { start, end } = getDecade(decade);
+  const params = {
+    page: String(page),
+    sort_by: 'vote_average.desc',
+    include_adult: 'false',
+    'vote_average.gte': String(Math.max(minRating, 7)),
+    // Enough of an audience to be real, few enough to be a deep cut. Above ~4000 votes
+    // you're back in blockbuster territory, below ~300 it's noise with an inflated average.
+    'vote_count.gte': '300',
+    'vote_count.lte': '4000',
+  };
+
+  if (start) {
+    params['primary_release_date.gte'] = `${start}-01-01`;
+    params['primary_release_date.lte'] = `${end}-12-31`;
+  } else {
+    // Cult status takes a decade to settle; last year's releases haven't earned it.
+    params['primary_release_date.lte'] = `${new Date().getFullYear() - 10}-12-31`;
+  }
+
+  const data = await tmdb('/discover/movie', params);
+  return (data.results || []).map(mapMovie).filter(m => m.poster_path);
+}
 
 export async function fetchAllAisles({ shuffle = false, decade = 'all', minRating = 0 } = {}) {
   const selectedGenres = shuffle
     ? [...AISLE_GENRES].sort(() => Math.random() - 0.5)
     : AISLE_GENRES;
 
-  const results = await Promise.all(
+  const dedupe = (movies) => {
+    // TMDB pages can repeat a title across requests; a shelf with two of the same tape looks broken.
+    const seen = new Set();
+    return movies.filter(m => (seen.has(m.id) ? false : seen.add(m.id)));
+  };
+
+  const genreAisles = await Promise.all(
     selectedGenres.map(async (genre) => {
       const firstPage = shuffle ? Math.floor(Math.random() * 3) + 1 : 1;
       const pages = await Promise.all(
@@ -133,15 +169,17 @@ export async function fetchAllAisles({ shuffle = false, decade = 'all', minRatin
           fetchMoviesByGenre(genre.id, { decade, minRating, page: firstPage + i }).catch(() => [])
         )
       );
-      const movies = pages.flat();
-      // TMDB pages can repeat a title across requests; a shelf with two of the same tape looks broken.
-      const seen = new Set();
-      const unique = movies.filter(m => (seen.has(m.id) ? false : seen.add(m.id)));
-      return { genre: genre.name, genreId: genre.id, movies: unique };
+      return { genre: genre.name, genreId: genre.id, movies: dedupe(pages.flat()) };
     })
   );
 
-  return results;
+  const cultPages = await Promise.all(
+    Array.from({ length: AISLE_PAGES }, (_, i) =>
+      fetchCultMovies({ decade, minRating, page: i + 1 }).catch(() => [])
+    )
+  );
+
+  return [...genreAisles, { genre: 'CULT & INDIE', genreId: 'cult', movies: dedupe(cultPages.flat()) }];
 }
 
 export async function fetchMovieDetails(movieId) {
