@@ -56,6 +56,17 @@ export default function GroupRentalBasket({ onSelectMovie }) {
     } catch { /* clipboard was denied */ }
   };
 
+  const canNativeShare = typeof navigator !== 'undefined' && !!navigator.share;
+  const nativeShare = async () => {
+    try {
+      await navigator.share({
+        title: 'Group rental at The Retro Cine-Vault',
+        text: `Join session ${sessionId} and help pick tonight's tape.`,
+        url: window.location.href,
+      });
+    } catch { /* the user dismissed the sheet */ }
+  };
+
   const tally = Object.values(votes).reduce((acc, mid) => {
     acc[mid] = (acc[mid] || 0) + 1;
     return acc;
@@ -170,7 +181,7 @@ export default function GroupRentalBasket({ onSelectMovie }) {
               initial={{ opacity: 0, y: -20, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -20, scale: 0.95 }}
-              className="mt-4 w-[380px] max-w-[92vw] bg-[#1a1228] border-2 border-[#ff0055] shadow-[0_10px_40px_rgba(0,0,0,0.85)] pointer-events-auto flex flex-col max-h-[85vh] rounded-sm overflow-hidden"
+              className="relative mt-4 w-[380px] max-w-[92vw] bg-[#1a1228] border-2 border-[#ff0055] shadow-[0_10px_40px_rgba(0,0,0,0.85)] pointer-events-auto flex flex-col max-h-[85vh] rounded-sm overflow-hidden"
             >
               {/* Header */}
               <div className="bg-[#ff0055] p-3 text-white flex flex-shrink-0 justify-between items-center border-b-2 border-white">
@@ -224,7 +235,7 @@ export default function GroupRentalBasket({ onSelectMovie }) {
                 </div>
               </div>
 
-              <div className="flex-1 min-h-0 overflow-y-auto custom-scroll bg-[#0d0914]">
+              <div className="flex-1 min-h-0 overflow-y-auto custom-scroll bg-[#0d0914] relative">
                 {/* Gary's rec if there is one */}
                 {recommendedMovie && (
                   <div className="mx-3 mt-3 mb-2 p-2.5 bg-gradient-to-br from-[#1a1a2e] to-[#0d0914] border border-[var(--color-neon-yellow)] rounded-sm flex gap-3">
@@ -252,9 +263,50 @@ export default function GroupRentalBasket({ onSelectMovie }) {
                     THE BASKET ({groupBasket.length})
                   </h4>
                   {groupBasket.length === 0 ? (
-                    <p className="text-center text-white/40 italic py-6 text-sm">
-                      Basket is empty. Browse the aisles and toss some tapes in.
-                    </p>
+                    /* Empty state: say what this is and how to run it, right where they're looking */
+                    <div className="py-2">
+                      <div className="text-center mb-4">
+                        <div className="text-3xl mb-1">🍿</div>
+                        <div className="text-white font-black tracking-widest text-sm" style={{ fontFamily: "'VT323', monospace" }}>
+                          NOBODY'S PICKED ANYTHING YET
+                        </div>
+                      </div>
+
+                      <ol className="space-y-2.5 mb-4">
+                        {[
+                          ['1', 'Share the link', 'Send the invite link so everyone lands in this same room.'],
+                          ['2', 'Toss tapes in', 'Open any tape and hit TOSS IN BASKET. Everyone can add.'],
+                          ['3', 'Vote', 'Each person votes for one tape. Change your mind any time.'],
+                          ['4', 'Let Gary decide', 'DECIDE FOR US counts the votes and breaks ties by rating.'],
+                        ].map(([n, title, body]) => (
+                          <li key={n} className="flex gap-2.5">
+                            <span className="flex-shrink-0 w-5 h-5 rounded-full bg-[var(--color-neon-pink)] text-white text-[0.65rem] font-black flex items-center justify-center mt-0.5">
+                              {n}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-xs font-black text-white uppercase tracking-wide">{title}</div>
+                              <div className="text-[0.68rem] text-white/50 leading-snug">{body}</div>
+                            </div>
+                          </li>
+                        ))}
+                      </ol>
+
+                      <button
+                        onClick={copyLink}
+                        className={`w-full py-2.5 font-black tracking-widest border-2 transition-colors flex items-center justify-center gap-2 ${copied ? 'bg-green-500 text-white border-green-400' : 'bg-[var(--color-neon-yellow)] text-black border-white hover:bg-white'}`}
+                        style={{ fontFamily: "'VT323', monospace", fontSize: '1.05rem' }}
+                      >
+                        {copied ? <><Check size={14} /> LINK COPIED</> : <><Copy size={14} /> COPY INVITE LINK</>}
+                      </button>
+                      {canNativeShare && (
+                        <button
+                          onClick={nativeShare}
+                          className="w-full mt-2 py-2 text-[0.7rem] font-black tracking-widest text-white/60 border border-[#3a3550] hover:text-white hover:border-white transition-colors"
+                        >
+                          SHARE…
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     <ul className="space-y-2">
                       {groupBasket.map(movie => {
@@ -311,57 +363,16 @@ export default function GroupRentalBasket({ onSelectMovie }) {
                 </div>
               </div>
 
-              {/* Decision panel */}
-              <div className="p-3 bg-[#1a1228] border-t-2 border-[#ff0055] flex-shrink-0 flex flex-col gap-2 relative">
-                <AnimatePresence>
-                  {decision && (
-                    <motion.div
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      className="absolute inset-0 z-40 bg-[#1a1228] p-4 flex flex-col justify-between"
-                    >
-                      <div>
-                        <div className="text-[0.6rem] font-black text-[var(--color-neon-yellow)] uppercase tracking-widest mb-1">CLERK'S FINAL SAY</div>
-                        <div className="flex gap-3 mb-3">
-                          <button onClick={() => onSelectMovie(decision.movie)} className="flex-shrink-0">
-                            {decision.movie.poster_path ? (
-                              <img src={decision.movie.poster_path} alt="" className="w-14 h-20 object-cover border-2 border-[var(--color-neon-yellow)]" />
-                            ) : (
-                              <div className="w-14 h-20 bg-[#222]" />
-                            )}
-                          </button>
-                          <div className="flex-1 min-w-0 flex flex-col justify-center">
-                            <div className="text-lg font-black text-white leading-tight">{decision.movie.title}</div>
-                            <div className="text-[0.65rem] text-white/60 mt-0.5">
-                              {decision.voteCount} of {decision.memberCount} voted
-                            </div>
-                          </div>
-                        </div>
-                        <div className="bg-black/50 p-2.5 border-l-4 border-[#ff0055] font-serif italic text-xs text-gray-300 leading-relaxed">
-                          "{decision.remark}"
-                        </div>
-                      </div>
-                      <button
-                        onClick={clearDecision}
-                        className="mt-3 w-full py-1.5 bg-transparent border border-gray-600 text-gray-400 text-[0.65rem] font-black uppercase tracking-widest hover:text-white hover:border-white transition-colors"
-                      >
-                        BACK TO VOTING
-                      </button>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                {!decision && (
-                  <button
-                    onClick={finalizeDecision}
-                    disabled={groupBasket.length === 0}
-                    className={`w-full py-3 border-2 transition-all font-black tracking-widest ${groupBasket.length === 0 ? 'bg-gray-800 text-gray-500 border-gray-700 cursor-not-allowed' : 'bg-[#00ffcc] text-black border-white hover:bg-white hover:text-[#00ffcc] shadow-[0_0_15px_rgba(0,255,204,0.3)]'}`}
-                    style={{ fontFamily: "'VT323', monospace", fontSize: '1.2rem' }}
-                  >
-                    DECIDE FOR US
-                  </button>
-                )}
+              {/* Footer actions */}
+              <div className="p-3 bg-[#1a1228] border-t-2 border-[#ff0055] flex-shrink-0 flex flex-col gap-2">
+                <button
+                  onClick={finalizeDecision}
+                  disabled={groupBasket.length === 0}
+                  className={`w-full py-3 border-2 transition-all font-black tracking-widest ${groupBasket.length === 0 ? 'bg-gray-800 text-gray-500 border-gray-700 cursor-not-allowed' : 'bg-[#00ffcc] text-black border-white hover:bg-white hover:text-[#00ffcc] shadow-[0_0_15px_rgba(0,255,204,0.3)]'}`}
+                  style={{ fontFamily: "'VT323', monospace", fontSize: '1.2rem' }}
+                >
+                  DECIDE FOR US
+                </button>
 
                 <div className="flex justify-between items-center px-1">
                   <button
@@ -379,6 +390,96 @@ export default function GroupRentalBasket({ onSelectMovie }) {
                   </button>
                 </div>
               </div>
+
+              {/* The verdict covers the whole panel and scrolls — it used to be pinned inside
+                  the short footer strip, which cropped the poster and the remark. */}
+              <AnimatePresence>
+                {decision && (
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="absolute inset-0 z-50 bg-[#1a1228] flex flex-col"
+                  >
+                    <div className="bg-[var(--color-neon-yellow)] text-black px-3 py-2 flex items-center justify-between flex-shrink-0">
+                      <span className="font-black tracking-widest text-sm" style={{ fontFamily: "'VT323', monospace" }}>
+                        CLERK'S FINAL SAY
+                      </span>
+                      <button onClick={clearDecision} aria-label="Back to voting" className="hover:text-white transition-colors">
+                        <X size={16} />
+                      </button>
+                    </div>
+
+                    <div className="flex-1 min-h-0 overflow-y-auto custom-scroll p-4">
+                      <div className="flex gap-3 mb-4">
+                        <button onClick={() => onSelectMovie(decision.movie)} className="flex-shrink-0 group">
+                          {decision.movie.poster_path ? (
+                            <img
+                              src={decision.movie.poster_path}
+                              alt=""
+                              className="w-24 h-36 object-cover border-2 border-[var(--color-neon-yellow)] shadow-[0_6px_20px_rgba(0,0,0,0.7)] group-hover:scale-105 transition-transform"
+                            />
+                          ) : (
+                            <div className="w-24 h-36 bg-[#222] border-2 border-[#333]" />
+                          )}
+                        </button>
+                        <div className="flex-1 min-w-0 flex flex-col justify-center">
+                          <div className="text-xl font-black text-white leading-tight break-words">{decision.movie.title}</div>
+                          <div className="text-sm text-white/60 mt-1">{decision.movie.release_year || '—'}</div>
+                          <div className="text-[0.7rem] text-[var(--color-neon-yellow)] font-black mt-2 uppercase tracking-widest">
+                            {decision.voteCount} of {decision.memberCount} voted
+                          </div>
+                          <button
+                            onClick={() => onSelectMovie(decision.movie)}
+                            className="mt-2 text-[0.7rem] font-black uppercase tracking-widest text-[var(--color-neon-blue)] hover:text-white flex items-center gap-1 w-fit"
+                          >
+                            <Film size={11} /> View details
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Per-tape breakdown, so nobody has to take the verdict on faith */}
+                      {Object.keys(decision.tally || {}).length > 0 && (
+                        <div className="mb-4">
+                          <div className="text-[0.6rem] font-black text-white/40 uppercase tracking-widest mb-2">THE COUNT</div>
+                          <div className="space-y-1.5">
+                            {groupBasket
+                              .map(m => ({ movie: m, count: decision.tally[m.id] || 0 }))
+                              .sort((a, b) => b.count - a.count)
+                              .map(({ movie, count }) => (
+                                <div key={movie.id} className="flex items-center gap-2">
+                                  <span className={`flex-1 min-w-0 truncate text-xs ${movie.id === decision.movie.id ? 'text-white font-bold' : 'text-white/50'}`}>
+                                    {movie.title}
+                                  </span>
+                                  <div className="w-20 h-1.5 bg-black rounded-full overflow-hidden flex-shrink-0">
+                                    <div
+                                      className="h-full bg-gradient-to-r from-[#ff0055] to-[var(--color-neon-yellow)]"
+                                      style={{ width: `${decision.memberCount ? (count / decision.memberCount) * 100 : 0}%` }}
+                                    />
+                                  </div>
+                                  <span className="text-[0.65rem] text-white/60 w-4 text-right flex-shrink-0">{count}</span>
+                                </div>
+                              ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="bg-black/50 p-3 border-l-4 border-[#ff0055] font-serif italic text-sm text-gray-300 leading-relaxed">
+                        "{decision.remark}"
+                      </div>
+                    </div>
+
+                    <div className="p-3 border-t border-[#3a2540] flex-shrink-0">
+                      <button
+                        onClick={clearDecision}
+                        className="w-full py-2 bg-transparent border border-gray-600 text-gray-400 text-[0.7rem] font-black uppercase tracking-widest hover:text-white hover:border-white transition-colors"
+                      >
+                        BACK TO VOTING
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </motion.div>
           )}
         </AnimatePresence>

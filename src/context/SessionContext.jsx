@@ -162,11 +162,12 @@ export function SessionProvider({ children }) {
     const beat = setInterval(register, 15_000);
 
     const onUnload = () => {
-      // Best-effort: mark the tab gone so other members see us leave.
+      // Drop out of the roster so others see us go, but keep the vote: a page refresh
+      // shouldn't cost you your pick, and the same tab id comes back on reload.
+      // Stale votes from people who never return are ignored at tally time.
       const current = readState(sessionId);
       const { [me.id]: _dropped, ...rest } = current.members || {};
-      const { [me.id]: _vote, ...restVotes } = current.votes || {};
-      writeState(sessionId, { ...current, members: rest, votes: restVotes });
+      writeState(sessionId, { ...current, members: rest });
     };
     window.addEventListener('beforeunload', onUnload);
 
@@ -255,11 +256,16 @@ export function SessionProvider({ children }) {
     mutate((s) => {
       if (!s.basket.length) return s;
 
-      const tally = {};
-      Object.values(s.votes).forEach(mid => { tally[mid] = (tally[mid] || 0) + 1; });
+      // Only count votes from people currently in the room — a vote left behind by
+      // someone who closed their tab shouldn't decide the night.
+      const present = new Set(Object.keys(s.members));
+      const liveVotes = Object.entries(s.votes).filter(([memberId]) => present.has(memberId));
 
-      const memberCount = Math.max(1, Object.keys(s.members).length);
-      const voteCount = Object.keys(s.votes).length;
+      const tally = {};
+      liveVotes.forEach(([, movieId]) => { tally[movieId] = (tally[movieId] || 0) + 1; });
+
+      const memberCount = Math.max(1, present.size);
+      const voteCount = liveVotes.length;
 
       let winnerId;
       let remark;

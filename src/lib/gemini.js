@@ -8,6 +8,7 @@ import {
   fetchObscureMovies,
   DECADES,
   GENRES,
+  GENRE_BY_NAME,
 } from './tmdb';
 
 const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
@@ -210,42 +211,127 @@ function toGeminiHistory(history) {
 
 const MAX_TOOL_ROUNDS = 4;
 
+const normalizeTitle = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** Pull every movie a tool actually returned, so we know what the model was allowed to see. */
+function collectVerified(response, into) {
+  if (!response || typeof response !== 'object') return;
+  const record = (m) => {
+    if (m?.title) into.set(normalizeTitle(m.title), { title: m.title, year: m.year ?? m.release_year });
+  };
+  if (Array.isArray(response.movies)) response.movies.forEach(record);
+  if (response.seed) record(response.seed);
+  if (response.title) record(response);
+}
+
+/**
+ * The model's own claims are the weak link: it will happily invent a title or attach the
+ * wrong year to a real one. Everything it names gets checked against TMDB — years are
+ * corrected in place, and invented films trigger one corrective round.
+ */
+async function verifyClaims(text, verified) {
+  const mentions = [...text.matchAll(/\*\*(.+?)\*\*(\s*\((\d{4})\))?/g)];
+  if (!mentions.length) return { text, bogus: [] };
+
+  const bogus = [];
+  const fixes = [];
+
+  await Promise.all(mentions.map(async (match) => {
+    const [full, rawTitle, yearPart, statedYear] = match;
+    const key = normalizeTitle(rawTitle);
+
+    let known = verified.get(key);
+    if (!known) {
+      // Not something a tool returned — check it exists at all before letting it stand.
+      const found = await searchMovieByTitle(rawTitle).catch(() => null);
+      if (!found) {
+        bogus.push(rawTitle);
+        return;
+      }
+      // Only trust the year when the match is exact. "Casino" returns several films, and
+      // rewriting a correct year with a namesake's would make the answer worse.
+      if (normalizeTitle(found.title) !== key) return;
+      known = { title: found.title, year: found.release_year };
+      verified.set(key, known);
+    }
+
+    // Wrong year on a real film is the most common error; rewrite it rather than re-asking.
+    if (statedYear && known.year && Number(statedYear) !== Number(known.year)) {
+      fixes.push({ from: full, to: `**${rawTitle}** (${known.year})` });
+    } else if (!yearPart && known.year) {
+      fixes.push({ from: full, to: `**${rawTitle}** (${known.year})` });
+    }
+  }));
+
+  let corrected = text;
+  fixes.forEach(({ from, to }) => { corrected = corrected.replace(from, to); });
+  return { text: corrected, bogus };
+}
+
 async function askGemini(modelName, message, history, onStatus) {
   const genAI = new GoogleGenerativeAI(API_KEY);
   const model = genAI.getGenerativeModel({
     model: modelName,
     systemInstruction: SYSTEM_PROMPT,
     tools: [{ functionDeclarations: toolDeclarations }],
+    // Low enough to keep it factual, high enough to keep Gary in character.
+    generationConfig: { temperature: 0.6, topP: 0.9 },
   });
 
   const chat = model.startChat({ history: toGeminiHistory(history) });
+  const verified = new Map();
+
   let result = await chat.sendMessage(message);
 
-  for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-    const calls = result.response.functionCalls?.() || [];
-    if (!calls.length) break;
+  const runToolRounds = async () => {
+    for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+      const calls = result.response.functionCalls?.() || [];
+      if (!calls.length) return;
 
-    onStatus?.(calls.length === 1 ? statusFor(calls[0]) : 'checking the shelves...');
+      onStatus?.(calls.length === 1 ? statusFor(calls[0]) : 'checking the shelves...');
 
-    const responses = await Promise.all(
-      calls.map(async (call) => {
-        let response;
-        try {
-          response = await runTool(call.name, call.args);
-        } catch (error) {
-          response = { error: String(error.message || error) };
-        }
-        return { functionResponse: { name: call.name, response } };
-      })
+      const responses = await Promise.all(
+        calls.map(async (call) => {
+          let response;
+          try {
+            response = await runTool(call.name, call.args);
+            collectVerified(response, verified);
+          } catch (error) {
+            response = { error: String(error.message || error) };
+          }
+          return { functionResponse: { name: call.name, response } };
+        })
+      );
+
+      onStatus?.(null);
+      result = await chat.sendMessage(responses);
+    }
+  };
+
+  await runToolRounds();
+
+  let text = result.response.text();
+  if (!text || !text.trim()) throw new Error('Empty response from model');
+
+  onStatus?.('double-checking the shelf...');
+  let checked = await verifyClaims(text, verified);
+
+  // One correction round: name the films that don't exist and make it try again.
+  if (checked.bogus.length) {
+    console.warn('[clerk] unverified titles, asking for a correction:', checked.bogus);
+    result = await chat.sendMessage(
+      `STORE SYSTEM: these titles are not in the catalog and may not exist: ${checked.bogus.map(t => `"${t}"`).join(', ')}. ` +
+      `Do not mention them. Look up replacements with your tools and give the answer again, in character, using only films a tool returned.`
     );
-
-    onStatus?.(null);
-    result = await chat.sendMessage(responses);
+    await runToolRounds();
+    const retryText = result.response.text();
+    if (retryText && retryText.trim()) {
+      checked = await verifyClaims(retryText, verified);
+    }
   }
 
-  const text = result.response.text();
-  if (!text || !text.trim()) throw new Error('Empty response from model');
-  return text;
+  onStatus?.(null);
+  return checked.text;
 }
 
 function statusFor(call) {
@@ -328,7 +414,93 @@ function detectMinRating(text) {
   return 0;
 }
 
-const NOT_A_TITLE = /^(those|these|that|this|them|it|something|anything|movies?|films?|stuff|things?|one|ones)$/i;
+const NOT_A_TITLE = /^(those|these|that|this|them|it|something|anything|movies?|films?|stuff|things?|one|ones|a movie|a film|good movies?|any good movies?)$/i;
+
+/* ---------- Factual questions ----------
+ * "Who directed Alien?" used to fall through to the recommender, which answered with an
+ * unrelated genre list — the wrong-answer complaint. These get looked up for real.
+ */
+const FACT_PATTERNS = [
+  { kind: 'director', re: /who\s+(?:directed|made)\s+(.+?)\s*\??$/i },
+  { kind: 'director', re: /who(?:'s| is| was)\s+the\s+director\s+of\s+(.+?)\s*\??$/i },
+  { kind: 'cast', re: /who(?:'s| is| was)?\s+(?:in|stars?\s+in|starring\s+in|acts?\s+in)\s+(.+?)\s*\??$/i },
+  { kind: 'cast', re: /(?:the\s+)?(?:cast|actors?)\s+(?:of|in)\s+(.+?)\s*\??$/i },
+  { kind: 'year', re: /(?:what\s+year|when)\s+(?:was\s+|did\s+|is\s+)?(.+?)\s*(?:come\s+out|released|made|from)?\s*\??$/i },
+  { kind: 'runtime', re: /how\s+long\s+is\s+(.+?)\s*\??$/i },
+  { kind: 'plot', re: /what(?:'s| is)\s+(.+?)\s+about\s*\??$/i },
+  { kind: 'plot', re: /(?:tell me about|what happens in|plot of)\s+(.+?)\s*\??$/i },
+  { kind: 'quality', re: /(?:is|how good is)\s+(.+?)\s+(?:any\s+good|good|worth\s+(?:it|watching|renting))\s*\??$/i },
+  { kind: 'genre', re: /is\s+(.+?)\s+(?:a\s+)?(?:scary|funny|sad|violent|horror|comedy|romantic)\s*\??$/i },
+  { kind: 'stock', re: /(?:do\s+you\s+(?:have|carry|got|stock)|have\s+you\s+got|got\s+any)\s+(.+?)\s*(?:in\s+stock)?\s*\??$/i },
+];
+
+/**
+ * Resolve a title the user typed, rejecting TMDB's "close enough" junk matches.
+ * The old word-overlap test was far too loose — "something funny like that" matched
+ * **Funny Games** and got treated as a film the customer had named.
+ */
+async function resolveTitle(raw) {
+  const cleaned = raw.replace(/^(the\s+movie|the\s+film)\s+/i, '').replace(/[?.!]+$/, '').trim();
+  if (!cleaned || cleaned.length < 2 || NOT_A_TITLE.test(cleaned)) return null;
+
+  const found = await searchMovieByTitle(cleaned).catch(() => null);
+  if (!found) return null;
+
+  // One has to contain the other: "godfather" -> "The Godfather" passes, loose word
+  // collisions don't.
+  const asked = normalizeTitle(cleaned);
+  const got = normalizeTitle(found.title);
+  return got.includes(asked) || asked.includes(got) ? found : null;
+}
+
+async function answerFact(message) {
+  for (const { kind, re } of FACT_PATTERNS) {
+    const match = message.match(re);
+    if (!match) continue;
+
+    const movie = await resolveTitle(match[1]);
+    if (!movie) continue; // a bad parse just falls through to the recommender
+
+    const details = await fetchMovieDetails(movie.id).catch(() => null);
+    if (!details) continue;
+
+    const title = `**${details.title}**`;
+    const year = details.year;
+    const score = (details.vote_average || 0).toFixed(1);
+
+    switch (kind) {
+      case 'director':
+        return `${title} (${year})? ${details.director?.name || 'Nobody credited, apparently'}. *taps the box* It's on the back, you know. I don't just memorize these for fun. ...Okay, I do.`;
+      case 'cast': {
+        const cast = details.actors?.map(a => a.name).slice(0, 4) || [];
+        return cast.length
+          ? `${title} (${year}) — ${cast.join(', ')}. *sigh* Yes, I'm sure. Want it or not?`
+          : `${title} (${year}). Cast list is worn off the box. Take it up with the distributor.`;
+      }
+      case 'year':
+        return `${title} came out in ${year}. *doesn't look up* Next.`;
+      case 'runtime':
+        return `${title} runs ${details.runtime}. Bring it back rewound or it's a buck fifty a day.`;
+      case 'plot': {
+        const plot = (details.overview || '').split(/(?<=\.)\s/).slice(0, 2).join(' ');
+        return plot
+          ? `${title} (${year}): ${plot} *shrugs* That's the back of the box. I'm not doing a book report.`
+          : `${title} (${year}). No synopsis on the box. Rent it and find out, that's the whole point.`;
+      }
+      case 'quality':
+        return Number(score) >= 7.5
+          ? `${title} (${year}) sits at ${score}/10. So yes, it's good, and you should already know that.`
+          : `${title} (${year})? ${score}/10. *long pause* People rent worse. Not a ringing endorsement, but go ahead.`;
+      case 'genre':
+        return `${title} (${year}) is filed under ${details.genres?.join(', ') || 'whatever aisle had space'}. Draw your own conclusions.`;
+      case 'stock':
+        return `${title} (${year})? Yeah, we've got it. ${score}/10 if you care what the masses think. Shelf's over there.`;
+      default:
+        break;
+    }
+  }
+  return null;
+}
 
 /** Chop off the trailing constraint clause: "Alien but from the 90s" -> "Alien". */
 function trimClause(fragment) {
@@ -397,67 +569,111 @@ function formatPicks(movies, { decadeId, genres }) {
   return { scope, lines };
 }
 
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 async function simRecommend(message) {
-  const lower = message.toLowerCase();
-  const decadeId = detectDecade(lower);
-  const genres = detectGenres(lower);
-  const minRating = detectMinRating(lower);
-  const titles = extractTitles(message);
-  const wantsObscure = /\b(underrated|obscure|hidden gem|cult|weird|deep cut|nobody('s| has) seen|bargain)\b/i.test(lower);
+  // Resolve the films they named first, so we can tell a real title from ordinary words.
+  const resolved = (await Promise.all(
+    extractTitles(message).map(async (raw) => {
+      const movie = await resolveTitle(raw);
+      return movie ? { raw, movie } : null;
+    })
+  )).filter(Boolean);
 
-  // 1) "Something like X" — the strongest signal there is.
-  if (titles.length) {
-    const seeds = (await Promise.all(titles.map(async (title) => {
-      const found = await searchMovieByTitle(title).catch(() => null);
-      if (!found) return null;
-      // TMDB returns *something* for any string; only trust a hit that echoes the words asked for.
-      const words = title.toLowerCase().split(/\s+/).filter(w => w.length > 2);
-      const matches = words.some(w => found.title.toLowerCase().includes(w));
-      return matches ? found : null;
-    }))).filter(Boolean);
-    if (seeds.length) {
-      const similarLists = await Promise.all(seeds.map(s => fetchSimilarMovies(s.id).catch(() => [])));
-      const seedIds = new Set(seeds.map(s => s.id));
-      const scored = new Map();
-      for (const movie of similarLists.flat()) {
-        if (seedIds.has(movie.id) || !movie.poster_path) continue;
-        if (!inDecade(movie, decadeId)) continue;
-        if (minRating && movie.vote_average < minRating) continue;
-        const entry = scored.get(movie.id) || { ...movie, score: 0 };
-        entry.score += 1 + movie.vote_average / 20;
-        scored.set(movie.id, entry);
-      }
-      const picks = [...scored.values()].sort((a, b) => b.score - a.score).slice(0, 3);
-      const seedTitles = seeds.map(s => `**${s.title}**`).join(' and ');
+  const seeds = resolved.map(r => r.movie);
 
-      if (!picks.length) {
-        const decade = DECADES.find(d => d.id === decadeId);
-        return `*checks the shelf, sighs* You want ${seedTitles} but ${decade?.start ? `only from the ${decade.label}` : 'with those filters'}? Nothing in stock matches that. Loosen up on the decade and I'll actually be able to help you.`;
-      }
+  /**
+   * Read intent from what's left once the named films are taken out. Otherwise
+   * "I loved Alien, something funny like that" reads "alien" as a request for sci-fi,
+   * which outvoted "funny" and handed back Aliens and Prometheus. Only fragments that
+   * resolved to a real movie get scrubbed, so intent words survive.
+   */
+  const scrubbed = resolved
+    .reduce((text, { raw }) => text.replace(new RegExp(escapeRegExp(raw), 'ig'), ' '), message)
+    .toLowerCase();
 
+  const decadeId = detectDecade(scrubbed);
+  const genres = detectGenres(scrubbed);
+  const minRating = detectMinRating(scrubbed);
+  const wantsObscure = /\b(underrated|obscure|hidden gem|cult|weird|deep cut|nobody('s| has) seen|bargain)\b/i.test(scrubbed);
+
+  // Every pick has to survive the constraints the customer actually stated.
+  const wantedGenreIds = genres.map(g => GENRE_BY_NAME[g]).filter(Boolean);
+  const thisYear = new Date().getFullYear();
+
+  const satisfiesRequest = (movie) => {
+    if (!movie.poster_path) return false;
+    if (!inDecade(movie, decadeId)) return false;
+    if (minRating && movie.vote_average < minRating) return false;
+    // If they named a genre, the film has to actually be filed under it.
+    if (wantedGenreIds.length && !wantedGenreIds.some(id => (movie.genre_ids || []).includes(id))) return false;
+    // Never hand back something that isn't out yet — TMDB's popularity ranking is full of
+    // upcoming titles, and "rent Toy Story 5 (2026)" is not an answer a clerk can give.
+    if ((movie.release_year || 0) > thisYear) return false;
+    // With no era asked for, stick to films that have actually been seen by people.
+    if (decadeId === 'all' && (movie.vote_count || 0) < 400) return false;
+    return true;
+  };
+
+  const seedTitles = seeds.map(s => `**${s.title}** (${s.release_year})`).join(' and ');
+  const hasBrowseIntent = genres.length || decadeId !== 'all' || minRating || wantsObscure;
+
+  // 1) "Something like X" — the strongest signal there is, when it survives the constraints.
+  if (seeds.length) {
+    const similarLists = await Promise.all(seeds.map(s => fetchSimilarMovies(s.id).catch(() => [])));
+    const seedIds = new Set(seeds.map(s => s.id));
+    const scored = new Map();
+    for (const movie of similarLists.flat()) {
+      if (seedIds.has(movie.id)) continue;      // never recommend back what they just named
+      if (!satisfiesRequest(movie)) continue;
+      const entry = scored.get(movie.id) || { ...movie, score: 0 };
+      entry.score += 1 + movie.vote_average / 20;
+      scored.set(movie.id, entry);
+    }
+
+    const picks = [...scored.values()].sort((a, b) => b.score - a.score).slice(0, 3);
+    if (picks.length) {
       const { lines } = formatPicks(picks, { decadeId, genres });
       return `${pick(OPENERS)} You liked ${seedTitles}? Then you want:\n\n${lines.map(l => `• ${l}`).join('\n')}\n\n${pick(CLOSERS)}`;
     }
+    // Nothing similar fits what they asked for — fall through to a straight browse rather
+    // than dead-ending. "I loved Alien, something funny" should still get comedies.
   }
 
   // 2) Genre / mood / decade browse.
-  if (genres.length || decadeId !== 'all' || minRating || wantsObscure) {
+  if (hasBrowseIntent) {
     const movies = wantsObscure
       ? await fetchObscureMovies({ decade: decadeId })
       : await discoverMovies({
           genres,
           decade: decadeId,
-          minRating: minRating || (genres.length ? 6 : 6.5),
-          sortBy: minRating >= 7.5 ? 'vote_average.desc' : 'popularity.desc',
-          limit: 20,
+          minRating: minRating || (genres.length ? 6.2 : 6.5),
+          // Rating-first when they asked for quality or already named a film they love;
+          // raw popularity skews to whatever came out last week.
+          sortBy: minRating >= 7.5 || seeds.length ? 'vote_average.desc' : 'popularity.desc',
+          limit: 40,
         });
 
-    const picks = movies.filter(m => m.poster_path).slice(0, 3);
+    // Discover already filtered server-side, but obscure/fallback paths can still drift.
+    const picks = movies.filter(satisfiesRequest).slice(0, 3);
     if (picks.length) {
       const { scope, lines } = formatPicks(picks, { decadeId, genres });
-      return `${pick(OPENERS)} ${scope ? `${scope.charAt(0).toUpperCase() + scope.slice(1)}.` : 'Alright.'} Take these:\n\n${lines.map(l => `• ${l}`).join('\n')}\n\n${pick(CLOSERS)}`;
+      const opener = seeds.length
+        ? `*sigh* You liked ${seedTitles}, but you want ${scope || 'something else'}. Nothing similar fits both, so:`
+        : `${pick(OPENERS)} ${scope ? `${scope.charAt(0).toUpperCase() + scope.slice(1)}.` : 'Alright.'} Take these:`;
+      return `${opener}\n\n${lines.map(l => `• ${l}`).join('\n')}\n\n${pick(CLOSERS)}`;
     }
-    return `*flips through the card catalog* Nothing on the shelf matches that. Try a different decade, or lower your standards a little — most people do.`;
+  }
+
+  // Genuinely nothing in stock — name the constraints that killed it, not a generic shrug.
+  if (seeds.length || hasBrowseIntent) {
+    const decade = DECADES.find(d => d.id === decadeId);
+    const blockers = [
+      genres.length ? genres.join('/').toLowerCase() : null,
+      decade?.start ? `only from the ${decade.label}` : null,
+      minRating ? `rated ${minRating}+` : null,
+    ].filter(Boolean).join(', ');
+    return `*flips through the card catalog* ${blockers ? `Nothing in stock is ${blockers}.` : 'Nothing in stock matches that.'} Drop one of those and ask me again — I can't conjure tapes out of the back room.`;
   }
 
   return null;
@@ -502,6 +718,12 @@ export async function chatWithClerk(message, history = [], { onStatus } = {}) {
   if (chat) return chat;
 
   try {
+    // Questions about a specific film get a real lookup before anything else — answering
+    // "who directed Alien?" with a list of horror picks is exactly the wrong answer.
+    onStatus?.('reading the back of the box...');
+    const fact = await answerFact(message);
+    if (fact) return fact;
+
     onStatus?.('checking the shelves...');
     const recommendation = await simRecommend(message);
     if (recommendation) return recommendation;

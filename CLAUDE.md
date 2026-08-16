@@ -30,6 +30,20 @@ npm run lint
 - **Gemini is optional by design.** `hasApiKey` picks between the tool-calling agent and the
   sim-mode intent parser in `src/lib/gemini.js`. Both must keep working — sim mode is what
   most people will see. Both ground every recommendation in a real TMDB query.
+- **Accuracy rules in `gemini.js`, learned from actual wrong answers:**
+  - The AI path runs `verifyClaims` on its own output: every `**Title**` is checked against
+    what the tools returned, years get rewritten from TMDB, and invented films trigger one
+    corrective round. Year rewrites only happen on an *exact* title match — "Casino" has
+    namesakes, and a fuzzy match would replace a right year with a wrong one.
+  - Sim mode answers factual questions (`answerFact`) before it ever recommends. "Who
+    directed Alien?" used to return a list of horror picks.
+  - Intent is parsed from the message *with the named films removed*. "I loved Alien,
+    something funny" read "alien" as a sci-fi request and ignored "funny". Only fragments
+    that resolve to a real movie get scrubbed, or the intent words vanish too.
+  - `resolveTitle` requires one normalized title to contain the other. Word-overlap was too
+    loose — "something funny like that" matched **Funny Games**.
+  - `satisfiesRequest` is the single gate every pick passes: decade, rating, genre
+    membership, released-already, and a vote floor when no era was asked for.
 - **The clerk's `**Title**` convention is load-bearing.** `SullenClerkChat.jsx` parses those
   markers into TMDB lookups. Don't loosen that rule in the system prompt.
 - **State is context + localStorage.** `WishlistContext` (key `cinevault-wishlist`) and
