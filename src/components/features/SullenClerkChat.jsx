@@ -5,6 +5,10 @@ import { chatWithClerk, hasApiKey } from '../../lib/gemini';
 import { useSession } from '../../context/SessionContext';
 import { searchMovieByTitle } from '../../lib/tmdb';
 
+// public/ assets need the deploy base prefixed; a bare "/gary-avatar.png" resolves to the
+// domain root and 404s wherever the app isn't served from "/".
+const GARY_AVATAR = `${import.meta.env.BASE_URL}gary-avatar.png`;
+
 const GREETING = "...Yeah? Oh, a customer. *adjusts name tag* Welcome to The Retro Cine-Vault or whatever. I'm Gary. Tell me a genre, a decade, or a movie you actually liked, and I'll find you something. Make it quick — my break's in twenty minutes.";
 
 const SUGGESTIONS = [
@@ -151,7 +155,7 @@ export default function SullenClerkChat({ onSelectMovie }) {
             className="fixed bottom-6 left-6 z-50 bg-[#222] border-4 border-[var(--color-neon-blue)] shadow-[0_0_25px_rgba(0,0,0,0.5)] hover:bg-[#111] transition-all flex items-center justify-center group clerk-fab-pulse overflow-hidden w-[74px] h-[74px] rounded-sm"
             aria-label="Ask Gary the clerk"
           >
-            <img src="/gary-avatar.png" alt="" className="absolute inset-0 w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
+            <img src={GARY_AVATAR} alt="" className="absolute inset-0 w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
             <span className="absolute -top-11 left-0 opacity-0 group-hover:opacity-100 bg-black text-white px-3 py-1.5 text-base whitespace-nowrap transition-opacity pointer-events-none z-10">
               Ask The Clerk
             </span>
@@ -176,7 +180,7 @@ export default function SullenClerkChat({ onSelectMovie }) {
             <div className="relative z-50 flex items-center justify-between px-4 py-2 bg-[#111] border-b-2 border-[#333] flex-shrink-0">
               <div className="flex items-center gap-3">
                 <div className="relative w-10 h-10 rounded-full overflow-hidden border-2 border-[var(--color-neon-blue)] flex-shrink-0">
-                  <img src="/gary-avatar.png" alt="Gary" className="w-full h-full object-cover" />
+                  <img src={GARY_AVATAR} alt="Gary" className="w-full h-full object-cover" />
                   <div className="absolute bottom-0 right-0 w-3 h-3 bg-[var(--color-neon-blue)] rounded-full border border-[#111] clerk-status-blink" />
                 </div>
                 <div>
@@ -202,7 +206,7 @@ export default function SullenClerkChat({ onSelectMovie }) {
                 <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start gap-2'}`}>
                   {msg.role === 'clerk' && (
                     <div className="w-7 h-7 rounded-full overflow-hidden border border-[var(--color-neon-blue)]/30 flex-shrink-0 mt-1">
-                      <img src="/gary-avatar.png" alt="" className="w-full h-full object-cover opacity-70" />
+                      <img src={GARY_AVATAR} alt="" className="w-full h-full object-cover opacity-70" />
                     </div>
                   )}
                   <div className={`max-w-[82%] px-4 py-3 text-sm leading-relaxed whitespace-pre-line ${
@@ -235,7 +239,7 @@ export default function SullenClerkChat({ onSelectMovie }) {
               {isTyping && (
                 <div className="flex justify-start gap-2">
                   <div className="w-7 h-7 rounded-full overflow-hidden border border-[var(--color-neon-blue)]/30 flex-shrink-0 mt-1">
-                    <img src="/gary-avatar.png" alt="" className="w-full h-full object-cover opacity-70" />
+                    <img src={GARY_AVATAR} alt="" className="w-full h-full object-cover opacity-70" />
                   </div>
                   <div className="bg-[#1a1a2e] border-l-3 border-[var(--color-neon-blue)] rounded-r-lg rounded-tl-lg px-4 py-3">
                     <span className="block text-[0.6rem] font-black text-[var(--color-neon-yellow)] uppercase tracking-widest mb-1.5 opacity-70">Gary</span>
