@@ -177,7 +177,9 @@ export default function StoreFront({ onNavigate }) {
       })
       .catch(err => {
         console.error('Inventory load failed:', err);
-        setLoadError("The store's computer is down again. (Check your connection and hit restock.)");
+        setLoadError(err?.message === 'MISSING_TMDB_KEY'
+          ? 'No TMDB API key. Copy .env.example to .env, add VITE_TMDB_API_KEY, and restart the dev server.'
+          : "The store's computer is down again. (Check your connection and hit restock.)");
       })
       .finally(() => {
         if (requestId !== shuffleRef.current) return;

@@ -36,7 +36,7 @@ send the URL and open it on the other end within the same browser session for a 
 
 ```bash
 npm install
-cp .env.example .env   # add your Gemini key (optional but recommended)
+cp .env.example .env   # add your TMDB key (required) and Gemini key (optional)
 npm run dev
 ```
 
@@ -47,7 +47,7 @@ The app runs at http://localhost:5199.
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `VITE_GEMINI_API_KEY` | no | Turns Gary into a real AI. Without it he runs in **sim mode** (see below). |
-| `VITE_TMDB_API_KEY` | no | Falls back to the key currently hardcoded in `src/lib/tmdb.js`. |
+| `VITE_TMDB_API_KEY` | **yes** | The catalog comes from TMDB, so the store is empty without it. Free key from [TMDB settings](https://www.themoviedb.org/settings/api). |
 
 ## The clerk
 
@@ -140,5 +140,15 @@ src/
 
 - **No backend.** Wishlist and group sessions are localStorage only; a "group" is several
   tabs on one machine sharing a `?session=` id. The friends in `SessionContext` are mock data.
-- The TMDB key is still hardcoded as a fallback in [`src/lib/tmdb.js`](src/lib/tmdb.js).
-  Move it fully to `VITE_TMDB_API_KEY` before making this repo public.
+- **Keys are public in a browser-only app.** Whatever `VITE_TMDB_API_KEY` builds the site
+  is readable in the shipped bundle — that's inherent to calling TMDB with no backend, not
+  something the build hides. Use a key you're happy to expose and rotate it if it's abused.
+  A real fix means proxying TMDB through a small server.
+
+## Deploying
+
+Pushing to `main` builds and publishes to GitHub Pages via
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). The workflow sets
+`BASE_PATH` to `/<repo>/` so a project site resolves its assets, copies `index.html` to
+`404.html` for the single-page fallback, and reads `VITE_TMDB_API_KEY` /
+`VITE_GEMINI_API_KEY` from repository secrets.

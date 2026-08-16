@@ -1,4 +1,11 @@
-const TMDB_API_KEY = import.meta.env.VITE_TMDB_API_KEY || '0c563f1d0a76068d46ee5ff142719949';
+/**
+ * Supplied by the environment, never committed: `.env` locally, a repository secret in
+ * CI. Note this is still a browser-side app, so whatever key builds the site is readable
+ * in the shipped bundle — that's inherent to calling TMDB without a backend.
+ */
+const TMDB_API_KEY = import.meta.env.VITE_TMDB_API_KEY;
+export const hasTmdbKey = !!TMDB_API_KEY;
+
 const BASE_URL = 'https://api.themoviedb.org/3';
 const IMG = (size, path) => (path ? `https://image.tmdb.org/t/p/${size}${path}` : null);
 
@@ -68,6 +75,10 @@ function mapMovie(movie) {
 }
 
 async function tmdb(path, params = {}) {
+  if (!TMDB_API_KEY) {
+    // Clearer than a wall of 401s for anyone who just cloned the repo.
+    throw new Error('MISSING_TMDB_KEY');
+  }
   const query = new URLSearchParams({ api_key: TMDB_API_KEY, ...params });
   const response = await fetch(`${BASE_URL}${path}?${query}`);
   if (!response.ok) throw new Error(`TMDB ${path} failed: ${response.status}`);
