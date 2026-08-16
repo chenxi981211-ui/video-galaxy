@@ -72,7 +72,16 @@ npm run lint
   a full-width white strip across the store. Same class of bug as the one above.
 - **The hover preview lives in a fixed layer** (`.tape-preview-layer` in `StoreFront`), not
   inside the shelf — the shelf's `overflow-x: auto` would clip it.
-- **The shelf scrolls vertically, one board at a time.** Rows are `flex: 0 0 50%` of the
+- **Two shelf modes.** `ShelfUnit` picks by `aisle.isPicks`: the endcap is a horizontal
+  two-row carousel (`.shelf-scroll-h`, side paddles), a genre aisle is a tall vertical unit
+  (pager, one board per press). `scrollShelf` and the pager both branch on
+  `shelfState.horizontal`. A horizontal scroller needs `scroll-padding-left` matching the
+  row padding, or the first snap point sits inside the box and it never reads as "at start".
+- **The group verdict lives in `src/lib/verdict.js`**, not in the context. It's pure and
+  deterministic — same basket and votes give the same reasoning — and it composes at most
+  three sentences from real facts. Basket entries must carry `genre_names` for the taste
+  line to work.
+- **The vertical shelf scrolls one board at a time.** Rows are `flex: 0 0 50%` of the
   scroll box so exactly two boards show; `perRow` is measured from the container width with
   a ResizeObserver rather than hardcoded.
 - **This renderer dispatches no `scroll` events for programmatic scrolls**, so the pager's

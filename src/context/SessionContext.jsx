@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { decideForGroup } from '../lib/verdict';
 
 const SessionContext = createContext();
 
@@ -219,6 +220,8 @@ export function SessionProvider({ children }) {
           poster_path: movie.poster_path,
           release_year: movie.release_year,
           vote_average: movie.vote_average,
+          vote_count: movie.vote_count,
+          genre_names: movie.genre_names || [],
           overview: movie.overview,
           rating: movie.rating,
           addedBy: me.id,
@@ -255,61 +258,12 @@ export function SessionProvider({ children }) {
   const finalizeDecision = useCallback(() => {
     mutate((s) => {
       if (!s.basket.length) return s;
-
-      // Only count votes from people currently in the room — a vote left behind by
-      // someone who closed their tab shouldn't decide the night.
-      const present = new Set(Object.keys(s.members));
-      const liveVotes = Object.entries(s.votes).filter(([memberId]) => present.has(memberId));
-
-      const tally = {};
-      liveVotes.forEach(([, movieId]) => { tally[movieId] = (tally[movieId] || 0) + 1; });
-
-      const memberCount = Math.max(1, present.size);
-      const voteCount = liveVotes.length;
-
-      let winnerId;
-      let remark;
-
-      if (voteCount === 0) {
-        // Nobody voted — the clerk picks the most-liked tape by rating and sighs about it
-        const sorted = [...s.basket].sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0));
-        winnerId = sorted[0].id;
-        remark = "Nobody voted. *sigh* Fine, I'll pick. Take the one with the best rating and go home.";
-      } else {
-        const top = Object.entries(tally).sort((a, b) => b[1] - a[1]);
-        const [topId, topVotes] = top[0];
-        const tied = top.filter(([, v]) => v === topVotes);
-
-        if (tied.length > 1) {
-          // Break the tie with rating, not another random roll — the group can see why
-          winnerId = tied
-            .map(([mid]) => s.basket.find(m => m.id === Number(mid)))
-            .filter(Boolean)
-            .sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0))[0].id;
-          remark = `Split ${tied.length} ways. *rolls eyes* I broke the tie with the ratings. You're welcome.`;
-        } else {
-          winnerId = Number(topId);
-          const consensus = topVotes / memberCount;
-          if (consensus >= 0.9) remark = "Wow, an actual consensus. Try not to strain something agreeing.";
-          else if (consensus >= 0.6) remark = "Solid majority. Take it before someone changes their mind.";
-          else remark = "A plurality, not a mandate. Somebody's gonna be bitter. Not my problem.";
-        }
-      }
-
-      const winner = s.basket.find(m => m.id === Number(winnerId));
-      if (!winner) return s;
-
-      return {
-        ...s,
-        decision: {
-          movie: winner,
-          tally,
-          voteCount,
-          memberCount,
-          remark,
-          decidedAt: Date.now(),
-        },
-      };
+      const decision = decideForGroup({
+        basket: s.basket,
+        votes: s.votes,
+        members: Object.values(s.members || {}),
+      });
+      return decision ? { ...s, decision } : s;
     });
   }, [mutate]);
 

@@ -19,7 +19,14 @@ opens that URL joins the same room — everyone picks a name and avatar on first
 sees each other in the live roster. Basket, votes and Gary's picks all sync in real time.
 
 Voting is per-person: tap **VOTE** on a tape in the basket to cast (or **✓ VOTED** to
-change your mind), then **DECIDE FOR US** picks the winner by tally. Ties break on rating.
+change your mind), then **DECIDE FOR US** picks the winner and explains itself.
+
+The verdict is built from the actual basket, not a canned line (see `src/lib/verdict.js`):
+how the vote landed (unanimous / majority / plurality / tie-break / nobody voted), how the
+winner compares to everything else in the basket (best- or worst-rated, oldest, or a
+runner-up that lost by one), and what the basket says about the group's taste. Ties break
+on rating; if nobody votes, the clerk picks the best-rated film in whatever genre the
+basket leans towards.
 
 Sync is `BroadcastChannel` + `localStorage`, so it works instantly across tabs and windows
 of the same browser. Cross-device sharing needs a server, which this project doesn't have —
@@ -73,8 +80,10 @@ Movie titles in his replies are clickable: they look the film up and open its ta
 
 - **Aisles** — eight genre aisles plus a **Cult & Indie** aisle, all filed spine-out, and a
   Clerk's Picks endcap that fronts its boxes. ~100 tapes per aisle across several shelves.
-- **Shelves stack vertically.** Each board fills the width of the unit; the pager on the
-  right (or `↑`/`↓`) slides the unit to the shelf above or below within the same aisle.
+- **Genre aisles stack vertically.** Each board fills the width of the unit; the pager on
+  the right (or `↑`/`↓`) climbs to the shelf above or below within the same aisle.
+- **Clerk's Picks is a carousel.** Forty fronted boxes in two rows that push sideways with
+  the paddles on either side — a display rack rather than a wall of shelving.
 - **Stickers** — tapes get one shop sticker derived from their TMDB numbers: NEW RELEASE,
   FAN FAVOURITE, AWARD WINNER, CULT CLASSIC, MOST RENTED or STAFF PICK (see `badgeFor` in
   `VhsTape.jsx`).

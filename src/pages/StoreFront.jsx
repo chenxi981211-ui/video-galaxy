@@ -30,36 +30,46 @@ function intoRows(movies, perRow) {
 }
 
 function ShelfUnit({ aisle, onSelectMovie, onHoverTape, onHoverEnd, scrollRef, onRowCount }) {
-  // The endcap fronts its boxes; the aisles file them spine-out, like a real store.
+  /*
+   * Two shelf styles, because they hold different things:
+   *  - the endcap fronts ~40 hand-picked boxes, which reads best as a display rack you
+   *    push sideways, the way a store fronts its picks;
+   *  - a genre aisle holds ~100 spines, too many for one strip, so it's a tall unit you
+   *    climb a board at a time.
+   */
   const faceOut = !!aisle.isPicks;
+  const horizontal = faceOut;
   const [perRow, setPerRow] = useState(faceOut ? 7 : 24);
 
   // How many tapes fit on one board depends on the window, so measure rather than guess.
   useEffect(() => {
+    if (horizontal) return undefined;
     const el = scrollRef.current;
     if (!el) return undefined;
 
     const measure = () => {
       const root = getComputedStyle(document.documentElement);
       const spineW = parseFloat(root.getPropertyValue('--spine-w')) || 40;
-      const spineH = parseFloat(root.getPropertyValue('--spine-h')) || 220;
-      // A fronted box is 2:3 of the row height; a spine is just its own width.
-      const tapeWidth = faceOut ? ((spineH - 14) * (2 / 3)) + 14 : spineW + 3;
       const usable = el.clientWidth - 48; // shelf padding either side
-      setPerRow(Math.max(3, Math.floor(usable / tapeWidth)));
+      setPerRow(Math.max(3, Math.floor(usable / (spineW + 3))));
     };
 
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [faceOut, scrollRef, aisle.id]);
+  }, [horizontal, scrollRef, aisle.id]);
 
-  const rows = useMemo(() => intoRows(aisle.movies, perRow), [aisle.movies, perRow]);
+  const rows = useMemo(
+    // The carousel is always exactly two rows; it grows sideways instead of downwards.
+    () => intoRows(aisle.movies, horizontal ? Math.ceil(aisle.movies.length / 2) : perRow),
+    [aisle.movies, perRow, horizontal]
+  );
 
-  // The parent tracks the scroll position itself; it just needs to know how many boards
-  // this aisle ended up with.
-  useEffect(() => { onRowCount?.(rows.length); }, [rows.length, onRowCount]);
+  // The parent tracks the scroll position itself; it just needs to know the shape.
+  useEffect(() => {
+    onRowCount?.({ rowCount: rows.length, horizontal });
+  }, [rows.length, horizontal, onRowCount]);
 
   if (!aisle.movies.length) {
     return (
@@ -86,7 +96,7 @@ function ShelfUnit({ aisle, onSelectMovie, onHoverTape, onHoverEnd, scrollRef, o
         <span className="shelf-header-strip">{Array.from({ length: 14 }, () => aisle.title).join(' ★ ')}</span>
       </div>
 
-      <div className="shelf-scroll" ref={scrollRef}>
+      <div className={`shelf-scroll ${horizontal ? 'shelf-scroll-h' : ''}`} ref={scrollRef}>
         {rows.map((row, rowIndex) => (
           <div className={`shelf-row ${faceOut ? 'shelf-row-face' : ''}`} key={rowIndex}>
             <div className="shelf-tapes">
@@ -136,7 +146,7 @@ export default function StoreFront({ onNavigate }) {
   const [currentAisle, setCurrentAisle] = useState(0);
   const [preview, setPreview] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [shelfState, setShelfState] = useState({ atTop: true, atBottom: true, rowCount: 0 });
+  const [shelfState, setShelfState] = useState({ atStart: true, atEnd: true, rowCount: 0, horizontal: false });
 
   // Filters are pushed into the TMDB query, so a shelf under "70s" really is 70s tapes.
   const [filter, setFilter] = useState({ decade: 'all', minRating: 0 });
@@ -264,23 +274,35 @@ export default function StoreFront({ onNavigate }) {
   const syncShelfState = useCallback(() => {
     const el = shelfScrollRef.current;
     if (!el) return;
-    setShelfState(prev => ({
-      ...prev,
-      atTop: el.scrollTop <= 2,
-      atBottom: el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
-    }));
+    setShelfState(prev => (prev.horizontal
+      ? {
+          ...prev,
+          atStart: el.scrollLeft <= 2,
+          atEnd: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2,
+        }
+      : {
+          ...prev,
+          atStart: el.scrollTop <= 2,
+          atEnd: el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
+        }));
   }, []);
 
+  /** One board down for a tall aisle, one screenful across for the endcap carousel. */
   const scrollShelf = useCallback((direction) => {
     const el = shelfScrollRef.current;
     if (!el) return;
-    const rowHeight = el.clientHeight / VISIBLE_ROWS;
-    el.scrollTop = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + direction * rowHeight));
+    if (shelfState.horizontal) {
+      const step = Math.max(240, el.clientWidth * 0.8);
+      el.scrollLeft = Math.max(0, Math.min(el.scrollWidth - el.clientWidth, el.scrollLeft + direction * step));
+    } else {
+      const rowHeight = el.clientHeight / VISIBLE_ROWS;
+      el.scrollTop = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + direction * rowHeight));
+    }
     syncShelfState();
-  }, [syncShelfState]);
+  }, [syncShelfState, shelfState.horizontal]);
 
-  const handleRowCount = useCallback((rowCount) => {
-    setShelfState(prev => ({ ...prev, rowCount }));
+  const handleRowCount = useCallback(({ rowCount, horizontal }) => {
+    setShelfState(prev => ({ ...prev, rowCount, horizontal }));
     syncShelfState();
   }, [syncShelfState]);
 
@@ -294,7 +316,10 @@ export default function StoreFront({ onNavigate }) {
 
   // A new aisle starts at the top board of the unit.
   useEffect(() => {
-    if (shelfScrollRef.current) shelfScrollRef.current.scrollTop = 0;
+    if (shelfScrollRef.current) {
+      shelfScrollRef.current.scrollTop = 0;
+      shelfScrollRef.current.scrollLeft = 0;
+    }
     syncShelfState();
   }, [activeAisle?.id, syncShelfState]);
 
@@ -512,11 +537,32 @@ export default function StoreFront({ onNavigate }) {
           ) : null}
 
           {/* Climb the unit: each press slides to the shelf above or below, same aisle */}
-          {shelfState.rowCount > VISIBLE_ROWS && (
+          {shelfState.horizontal ? (
+            <>
+              <button
+                className="shelf-paddle left-2"
+                onClick={() => scrollShelf(-1)}
+                disabled={shelfState.atStart}
+                aria-label="Earlier picks"
+                title="Earlier picks (↑ / ←)"
+              >
+                <ChevronLeft size={26} />
+              </button>
+              <button
+                className="shelf-paddle right-2"
+                onClick={() => scrollShelf(1)}
+                disabled={shelfState.atEnd}
+                aria-label="More picks"
+                title="More picks (↓ / →)"
+              >
+                <ChevronRight size={26} />
+              </button>
+            </>
+          ) : shelfState.rowCount > VISIBLE_ROWS && (
             <div className="shelf-pager">
               <button
                 onClick={() => scrollShelf(-1)}
-                disabled={shelfState.atTop}
+                disabled={shelfState.atStart}
                 aria-label="Shelf above"
                 title="Shelf above (↑)"
               >
@@ -525,7 +571,7 @@ export default function StoreFront({ onNavigate }) {
               <span className="shelf-pager-count">{shelfState.rowCount}</span>
               <button
                 onClick={() => scrollShelf(1)}
-                disabled={shelfState.atBottom}
+                disabled={shelfState.atEnd}
                 aria-label="Shelf below"
                 title="Shelf below (↓)"
               >

@@ -13,6 +13,15 @@ import { useSession } from '../../context/SessionContext';
  *   [need a name]       naming card         ->  join the room as yourself
  *   [in a session]      share link, live members, basket, vote, decide
  */
+/** Gary writes titles in **bold** markers, same as in the chat — render them, don't print them. */
+function renderRemark(text = '') {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((chunk, i) => (
+    chunk.startsWith('**') && chunk.endsWith('**')
+      ? <strong key={i} className="not-italic font-black text-[var(--color-neon-yellow)]">{chunk.slice(2, -2)}</strong>
+      : chunk
+  ));
+}
+
 export default function GroupRentalBasket({ onSelectMovie }) {
   const {
     sessionId,
@@ -429,6 +438,11 @@ export default function GroupRentalBasket({ onSelectMovie }) {
                           <div className="text-[0.7rem] text-[var(--color-neon-yellow)] font-black mt-2 uppercase tracking-widest">
                             {decision.voteCount} of {decision.memberCount} voted
                           </div>
+                          {decision.backers?.length > 0 && (
+                            <div className="text-[0.65rem] text-white/50 mt-0.5">
+                              Backed by {decision.backers.join(', ')}
+                            </div>
+                          )}
                           <button
                             onClick={() => onSelectMovie(decision.movie)}
                             className="mt-2 text-[0.7rem] font-black uppercase tracking-widest text-[var(--color-neon-blue)] hover:text-white flex items-center gap-1 w-fit"
@@ -465,7 +479,7 @@ export default function GroupRentalBasket({ onSelectMovie }) {
                       )}
 
                       <div className="bg-black/50 p-3 border-l-4 border-[#ff0055] font-serif italic text-sm text-gray-300 leading-relaxed">
-                        "{decision.remark}"
+                        "{renderRemark(decision.remark)}"
                       </div>
                     </div>
 
