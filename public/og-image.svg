@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <defs>
+    <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f2faff"/>
+      <stop offset="16%" stop-color="#ffffff"/>
+      <stop offset="40%" stop-color="#8fc2f0"/>
+      <stop offset="50%" stop-color="#2f6fb5"/>
+      <stop offset="56%" stop-color="#6ea8e0"/>
+      <stop offset="80%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#cfe6ff"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0%" stop-color="#ffd24a"/>
+      <stop offset="60%" stop-color="#f7b322"/>
+      <stop offset="100%" stop-color="#e39a10"/>
+    </linearGradient>
+    <linearGradient id="slabfill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4a1fb0"/>
+      <stop offset="100%" stop-color="#2d1180"/>
+    </linearGradient>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#241a3d"/>
+      <stop offset="55%" stop-color="#150f26"/>
+      <stop offset="100%" stop-color="#0d0a1a"/>
+    </linearGradient>
+    <pattern id="stripes" width="6" height="6" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="none"/>
+      <rect width="6" height="2" fill="#ffffff" opacity="0.16"/>
+    </pattern>
+    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.6">
+      <stop offset="0%" stop-color="#7a3cd8" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#7a3cd8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#wall)"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+
+  <!-- brick courses, faint, so it reads as the store wall -->
+  <g opacity="0.16" fill="#3a2a5c">
+    <g>
+      <rect y="60"  width="1200" height="2"/><rect y="120" width="1200" height="2"/>
+      <rect y="180" width="1200" height="2"/><rect y="240" width="1200" height="2"/>
+      <rect y="300" width="1200" height="2"/><rect y="360" width="1200" height="2"/>
+      <rect y="420" width="1200" height="2"/><rect y="480" width="1200" height="2"/>
+      <rect y="540" width="1200" height="2"/>
+    </g>
+  </g>
+
+  <g transform="translate(600 300) rotate(-2)">
+    <!-- yellow wedge -->
+    <g transform="rotate(-3)">
+      <path d="M-330 -150 L340 -34 L-138 118 Z" fill="url(#gold)"/>
+    </g>
+
+    <!-- striped slab -->
+    <g transform="rotate(3) translate(30 40)">
+      <path d="M-280 0 L300 0 L272 108 L-308 108 Z" fill="url(#slabfill)" stroke="#35e0ff" stroke-width="4"/>
+      <path d="M-280 0 L300 0 L272 108 L-308 108 Z" fill="url(#stripes)"/>
+    </g>
+
+    <!-- wordmark: outline, magenta offset, then chrome -->
+    <g transform="skewX(-8)" text-anchor="middle"
+       font-family="Impact, Haettenschweiler, 'Arial Narrow Bold', 'Arial Black', sans-serif">
+      <text x="0" y="-14" font-size="150" stroke="#0b1226" stroke-width="24" stroke-linejoin="round" fill="#0b1226">VIDEO</text>
+      <text x="0" y="-8"  font-size="150" fill="#ff2d8f">VIDEO</text>
+      <text x="0" y="-14" font-size="150" fill="url(#chrome)">VIDEO</text>
+
+      <text x="0" y="118" font-size="138" stroke="#0b1226" stroke-width="24" stroke-linejoin="round" fill="#0b1226">GALAXY</text>
+      <text x="0" y="124" font-size="138" fill="#ff2d8f">GALAXY</text>
+      <text x="0" y="118" font-size="138" fill="url(#chrome)">GALAXY</text>
+    </g>
+  </g>
+
+  <!-- rental tag -->
+  <g transform="translate(600 505)">
+    <rect x="-150" y="-24" width="300" height="48" fill="#0b1226" stroke="#35e0ff" stroke-width="2" opacity="0.95"/>
+    <text x="0" y="9" text-anchor="middle" font-family="'Courier New', monospace" font-size="24"
+          letter-spacing="9" fill="#7fe3ff">VIDEO RENTAL</text>
+  </g>
+
+  <text x="600" y="586" text-anchor="middle" font-family="'Courier New', monospace" font-size="21"
+        letter-spacing="5" fill="#8d84a6">BROWSE THE SHELVES · ASK GARY · BE KIND REWIND</text>
+</svg>
